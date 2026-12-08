@@ -120,6 +120,23 @@ Shared by every feature above. Design: [how a person manages agents in the brows
 | Learn once | After the person does a step by hand, offer "Let the agent do this next time" where rules allow | Saves a rule; never offered for human checks or payments | New |
 | No dead ends | Errors never end in text like "blocked by the site" | The page as it stands, the blocking element spotlit, and what happens once it's cleared | New |
 
+## 8. What agents need next (agreed 8 Dec 2026)
+
+In build order. Every row keeps the rules above: approvals enforced by the browser, secrets never reach the model, show, don't tell.
+
+| Feature | What it does | How it shows you | Status |
+| --- | --- | --- | --- |
+| Protection from page instructions | Text from pages, emails and files is marked untrusted before it reaches the agent; instruction-like text ("ignore your rules", "send your CV to…") is flagged; a step that doesn't fit the errand (new site, new recipient, data the errand never needed) is held as an Approve item | The item quotes the page text that asked for it and spotlights where it sits on the page | New |
+| Email and codes | Reads sign-up confirmations and one-time codes and passes them to the browser, never to the model; tracks replies to applications; drafts replies the person approves | Replies land in Updates; a draft reply is an Approve item showing the exact email; a code fill shows "Code filled from your inbox" | New |
+| Files | Attaches the person's CV and documents, keeps what agents download, makes a tailored CV or cover letter per role | Before an upload: a preview of exactly which file goes to which site; downloads listed on the errand | New |
+| Watching and scheduling | Errands that run on a schedule or wait for a change ("new PM roles", "price below S$40") | The watch shows on Home with its next run; only a change reaches the Inbox | New |
+| Memory and resume | An errand picks up after a restart or a new chat; per-site knowledge (forms, quirks) carries to the next visit | The errand page shows "Resumed from step 4"; the site card shows what Juno already knows | Extends recipes |
+| Calendar | Offers interview slots from the person's free time and books them on approval | Approve item with the slots on a mini calendar | New |
+| Proof and undo | Every submission, payment and sign-up keeps its confirmation, a screenshot and its cancel, return or withdraw deadline | One-click "Withdraw", "Cancel" or "Unsubscribe" on the record, done by an agent after approval | New |
+| Separate profiles | Each agent or errand can run in its own browser profile, with its own cookies and logins | The tab mark names the profile; a research agent can't reach your signed-in bank tab | Extends BrowserOS profiles |
+| Phone approvals | Approve, Decline and Later from a phone notification | Same card as the Inbox, money and submits still once at a time | New |
+| Why it did that | Each step in Activity carries the agent's reason and the element it touched | Hover a step to light up the element; the reason in one line | Extends linked log |
+
 ## Already in BrowserOS (reuse, don't rebuild)
 
 | Capability | Where |
