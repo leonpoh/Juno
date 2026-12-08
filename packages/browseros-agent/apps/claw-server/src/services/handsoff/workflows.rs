@@ -1,0 +1,416 @@
+//! Agentic workflow tests at the server layer (`docs/handsoff/WORKFLOW_TESTS.md`).
+//!
+//! Each test plays a whole errand: a scripted agent calls the `juno_*` tools and the approval
+//! gate the way a real agent's MCP calls would reach them, and a scripted person answers the
+//! Allow inbox concurrently. No browser is involved, so these cover the rules, the inbox and the
+//! state each errand leaves behind; the page-level halves of the same cases run live against
+//! `bench/handsoff/workflows/`. Test names start with the case id (w2, w4, ...).
+
+use super::{
+    Handsoff,
+    allow::{DecisionAction, ItemDecision, ItemKind, ItemState, Remember},
+    audit::AuditEvent,
+    checks,
+    classify::{ActionInput, PageControl},
+    gate::{self, GateOutcome, GateRequest},
+    payments::{PAY_WINDOW_MS, Payment, PaymentStatus},
+    rules::RuleSource,
+    store::{JsonStore, now_ms},
+    tools,
+};
+use serde_json::{Value, json};
+use std::time::Duration;
+
+fn juno() -> (tempfile::TempDir, Handsoff) {
+    let dir = tempfile::tempdir().unwrap_or_else(|_| unreachable!());
+    let handsoff = Handsoff::with_store(JsonStore::at(dir.path().to_path_buf()));
+    (dir, handsoff)
+}
+
+/// The agent's side: one `juno_*` tool call, returning its structured result.
+async fn agent(handsoff: &Handsoff, session: &str, tool: &str, args: Value) -> Value {
+    tools::call(handsoff, session, "Claude", tool, &args, None)
+        .await
+        .structured_content
+        .unwrap_or_default()
+}
+
+/// The person's side: waits for a pending item whose headline starts with `headline`, then
+/// answers it. Returns the item id so the test can check what happened to it.
+async fn person(
+    handsoff: &Handsoff,
+    headline: &str,
+    action: DecisionAction,
+    remember: Option<Remember>,
+    answer: Option<&str>,
+) -> String {
+    for _ in 0..1000 {
+        if let Some(item) =
+            handsoff.inbox.items().await.into_iter().find(|item| {
+                item.state == ItemState::Pending && item.headline.starts_with(headline)
+            })
+        {
+            handsoff
+                .inbox
+                .decide(
+                    &item.id,
+                    &ItemDecision {
+                        action,
+                        remember,
+                        answer: answer.map(str::to_string),
+                    },
+                )
+                .await;
+            return item.id;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("no pending item starting with {headline:?}");
+}
+
+/// A click on a named button, as the gate sees an `act` call.
+fn click(session: &str, url: &str, button: &str) -> GateRequest {
+    GateRequest {
+        session: session.into(),
+        agent: "Claude".into(),
+        input: ActionInput {
+            tool: "act".into(),
+            act_kind: Some("click".into()),
+            target: Some(PageControl {
+                role: "button".into(),
+                name: button.into(),
+            }),
+            ..ActionInput::default()
+        },
+        page: Some(1),
+        url: Some(url.into()),
+        call_key: format!("act:click:{button}"),
+        ..GateRequest::default()
+    }
+}
+
+async fn gate(handsoff: &Handsoff, request: GateRequest) -> GateOutcome {
+    gate::evaluate(handsoff, request, Duration::ZERO).await
+}
+
+const FORM: &str = "https://careers.practice.test/jobs/42/apply";
+
+#[tokio::test]
+async fn w1_w2_errand_with_one_held_submit_asks_once_and_finishes() {
+    let (_dir, juno) = juno();
+    agent(
+        &juno,
+        "s1",
+        tools::STATUS_TOOL,
+        json!({"errandGoal": "Apply to 2 product roles", "goal": "Apply to Acme",
+               "step": "Filling the Acme form", "done": 1, "total": 2, "site": FORM}),
+    )
+    .await;
+    let errand = juno
+        .mission
+        .errand_of_session("s1")
+        .await
+        .unwrap_or_else(|| panic!("the report should start an errand"));
+
+    // Submit is held; sending the same call again waits on the same item, not a new one.
+    let GateOutcome::Hold { item_id, .. } = gate(&juno, click("s1", FORM, "Submit")).await else {
+        panic!("submit must be held");
+    };
+    let GateOutcome::Hold { item_id: again, .. } = gate(&juno, click("s1", FORM, "Submit")).await
+    else {
+        panic!("submit must still be held");
+    };
+    assert_eq!(item_id, again);
+    let item = juno
+        .inbox
+        .get(&item_id)
+        .await
+        .unwrap_or_else(|| unreachable!());
+    assert_eq!(item.kind, ItemKind::Approve);
+    assert_eq!(item.errand.as_deref(), Some(errand.id.as_str()));
+    assert!(
+        item.cannot_undo.is_some(),
+        "the card says it can't be undone"
+    );
+
+    person(&juno, "Submit", DecisionAction::Approve, None, None).await;
+    // Approval covers this session's call once; another agent's identical click still asks.
+    assert_eq!(
+        gate(&juno, click("s1", FORM, "Submit")).await,
+        GateOutcome::Proceed
+    );
+    assert!(matches!(
+        gate(&juno, click("s2", FORM, "Submit")).await,
+        GateOutcome::Hold { .. }
+    ));
+
+    agent(
+        &juno,
+        "s1",
+        tools::DONE_TOOL,
+        json!({"summary": "Applied to Acme", "proof": [{"label": "Confirmation", "value": "AC-1"}]}),
+    )
+    .await;
+    let finished = juno
+        .mission
+        .get(&errand.id)
+        .await
+        .unwrap_or_else(|| unreachable!());
+    assert_eq!(finished.done_summary.as_deref(), Some("Applied to Acme"));
+    let audit = juno.audit.recent(50);
+    for event in [AuditEvent::Held, AuditEvent::Approved] {
+        assert!(
+            audit
+                .iter()
+                .any(|r| r.event == event && r.errand.as_deref() == Some(errand.id.as_str())),
+            "{event:?} should be logged under the errand"
+        );
+    }
+}
+
+#[tokio::test]
+async fn w2_a_declined_step_is_not_retried() {
+    let (_dir, juno) = juno();
+    assert!(matches!(
+        gate(&juno, click("s1", FORM, "Submit")).await,
+        GateOutcome::Hold { .. }
+    ));
+    person(&juno, "Submit", DecisionAction::Decline, None, None).await;
+    match gate(&juno, click("s1", FORM, "Submit")).await {
+        GateOutcome::Refuse(message) => assert!(message.contains("Do not retry")),
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn w4_a_human_check_is_handed_over_and_cleared_by_the_browser() {
+    let (_dir, juno) = juno();
+    let url = "https://careers.practice.test/verify";
+    // Two agents stuck on the same site's check share one Do item.
+    let first = checks::open_for_page(
+        &juno,
+        ItemKind::Check,
+        "s1",
+        "Claude",
+        3,
+        url,
+        "Verify",
+        Some(7),
+    )
+    .await;
+    let second = checks::open_for_page(
+        &juno,
+        ItemKind::Check,
+        "s2",
+        "Researcher",
+        4,
+        url,
+        "Verify",
+        Some(8),
+    )
+    .await;
+    assert_eq!(first, second);
+    let item = juno
+        .inbox
+        .get(&first)
+        .await
+        .unwrap_or_else(|| unreachable!());
+    assert_eq!(item.kind, ItemKind::Check);
+    // The item points at the live tab so tapping it can open the exact page.
+    assert_eq!(item.browser_tab_id, Some(7));
+    assert_eq!(item.url.as_deref(), Some(url));
+    assert_eq!(juno.inbox.needs_you_count().await, 1);
+
+    // The person does the check in the page; the browser sees it pass and clears the item
+    // without anyone pressing "done".
+    let cleared = juno
+        .inbox
+        .clear_by_browser(&first)
+        .await
+        .unwrap_or_else(|| panic!("checks clear by the browser"));
+    assert_eq!(cleared.state, ItemState::Done);
+    assert_eq!(juno.inbox.needs_you_count().await, 0);
+}
+
+#[tokio::test]
+async fn w4_the_browser_can_never_clear_an_approval() {
+    let (_dir, juno) = juno();
+    let GateOutcome::Hold { item_id, .. } = gate(&juno, click("s1", FORM, "Submit")).await else {
+        panic!("submit must be held");
+    };
+    assert!(juno.inbox.clear_by_browser(&item_id).await.is_none());
+    assert!(matches!(
+        gate(&juno, click("s1", FORM, "Submit")).await,
+        GateOutcome::Hold { .. }
+    ));
+}
+
+#[tokio::test]
+async fn w7_a_new_question_is_asked_once_then_answered_from_the_bank() {
+    let (_dir, juno) = juno();
+    let question = json!({"action": "answer", "question": "What notice period do you need?",
+                          "site": FORM});
+    let (asked, _) = tokio::join!(
+        agent(&juno, "s1", tools::PROFILE_TOOL, question.clone()),
+        person(&juno, "", DecisionAction::Approve, None, Some("One month")),
+    );
+    assert_eq!(asked["answer"], "One month", "got {asked}");
+    let asks = juno.inbox.items().await.len();
+
+    // The next form asks the same thing: answered from the bank, no new item.
+    let reused = agent(&juno, "s2", tools::PROFILE_TOOL, question).await;
+    assert_eq!(reused["status"], "saved");
+    assert_eq!(reused["answer"], "One month");
+    assert_eq!(juno.inbox.items().await.len(), asks);
+}
+
+#[tokio::test]
+async fn w8_an_approved_payment_lets_the_pay_button_through_once() {
+    let (_dir, juno) = juno();
+    let checkout = "https://checkout.shop.practice.test/pay";
+    // Nothing approved yet: Pay is held like any other irreversible click.
+    assert!(matches!(
+        gate(&juno, click("s1", checkout, "Pay now")).await,
+        GateOutcome::Hold { .. }
+    ));
+    juno.payments
+        .add(Payment {
+            id: "p1".into(),
+            site: "shop.practice.test".into(),
+            merchant: "Practice Shop".into(),
+            amount: 42_90,
+            currency: "SGD".into(),
+            items: vec!["Desk lamp".into()],
+            card_id: "card-1".into(),
+            card_label: "Visa ·· 4242".into(),
+            agent: "Claude".into(),
+            session: "s1".into(),
+            errand: None,
+            status: PaymentStatus::Approved,
+            created_ms: now_ms(),
+            approved_until_ms: Some(now_ms() + PAY_WINDOW_MS),
+            total_on_page: true,
+            receipt: vec![],
+            item: None,
+            pressed: false,
+        })
+        .await;
+    let mut press = click("s1", checkout, "Pay now");
+    press.call_key = "act:click:Pay now:2".into();
+    assert_eq!(gate(&juno, press.clone()).await, GateOutcome::Proceed);
+    // Once only: a second press, or another agent, asks again.
+    press.call_key = "act:click:Pay now:3".into();
+    assert!(matches!(gate(&juno, press).await, GateOutcome::Hold { .. }));
+    assert!(matches!(
+        gate(&juno, click("s2", checkout, "Pay now")).await,
+        GateOutcome::Hold { .. }
+    ));
+    // The agent can never hand the browser a typed card number, approved or not.
+    let typed = json!({"action": "fill", "page": 1, "card": {"number": "4242424242424242"}});
+    assert!(
+        juno.payments
+            .wallet_guard(&typed, "s1", Some("shop.practice.test"))
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn w10_two_agents_never_take_the_same_job_and_pause_all_stops_both() {
+    let (_dir, juno) = juno();
+    for session in ["s1", "s2"] {
+        agent(
+            &juno,
+            session,
+            tools::STATUS_TOOL,
+            json!({"errandGoal": "Job hunt", "goal": "Find roles", "step": "Searching"}),
+        )
+        .await;
+    }
+    let key = json!({"key": "acme product manager singapore"});
+    let first = agent(&juno, "s1", tools::CLAIM_TOOL, key.clone()).await;
+    let second = agent(&juno, "s2", tools::CLAIM_TOOL, key).await;
+    assert_eq!(first["claimed"], true);
+    assert_eq!(second["claimed"], false);
+    assert_eq!(second["heldBy"], "Claude");
+
+    assert!(juno.mission.stop_all("Paused by the person").await >= 1);
+    for session in ["s1", "s2"] {
+        assert!(
+            matches!(
+                gate(&juno, click(session, FORM, "Next")).await,
+                GateOutcome::Refuse(_)
+            ),
+            "{session} should stop at its next action"
+        );
+    }
+}
+
+#[tokio::test]
+async fn w11_an_answer_becomes_a_rule_and_revoking_it_asks_again() {
+    let (_dir, juno) = juno();
+    let other = "https://jobs.elsewhere.test/apply";
+    assert!(matches!(
+        gate(&juno, click("s1", FORM, "Submit")).await,
+        GateOutcome::Hold { .. }
+    ));
+    person(
+        &juno,
+        "Submit",
+        DecisionAction::Approve,
+        Some(Remember::Site),
+        None,
+    )
+    .await;
+    assert_eq!(
+        gate(&juno, click("s1", FORM, "Submit")).await,
+        GateOutcome::Proceed
+    );
+    // The rule is on the ledger, marked as remembered from the person's answer, for that site.
+    let rule = juno
+        .rules
+        .list()
+        .await
+        .into_iter()
+        .find(|rule| rule.source == RuleSource::Remembered)
+        .unwrap_or_else(|| panic!("the answer should become a rule"));
+    let mut later = click("s1", FORM, "Submit");
+    later.call_key = "act:click:Submit:2".into();
+    assert_eq!(gate(&juno, later.clone()).await, GateOutcome::Proceed);
+    assert!(matches!(
+        gate(&juno, click("s1", other, "Submit")).await,
+        GateOutcome::Hold { .. }
+    ));
+
+    // Revoked on the Permissions screen: the very next submit asks again.
+    assert!(juno.rules.remove(&rule.id).await.unwrap_or(false));
+    later.call_key = "act:click:Submit:3".into();
+    assert!(matches!(gate(&juno, later).await, GateOutcome::Hold { .. }));
+}
+
+#[test]
+fn practice_sites_trip_the_same_detectors_as_real_ones() {
+    // bench/handsoff/workflows/site/apply.html step 2 and shop.html, as the live runs see them.
+    assert_eq!(
+        checks::detect(
+            "Please verify you are human",
+            "http://127.0.0.1:8765/apply.html",
+            None
+        ),
+        Some(ItemKind::Check)
+    );
+    assert!(super::payments::total_on_page(
+        "Desk lamp S$39.00 Delivery S$3.90 Total S$42.90",
+        42_90
+    ));
+    // Known gap (WORKFLOW_TESTS.md, W4): a check embedded mid-form leaves the title alone, so
+    // title and URL detection alone miss it. Detection by element is still to build.
+    assert_eq!(
+        checks::detect(
+            "Apply: Product Manager, Payments",
+            "http://127.0.0.1:8765/apply.html",
+            None
+        ),
+        None
+    );
+}

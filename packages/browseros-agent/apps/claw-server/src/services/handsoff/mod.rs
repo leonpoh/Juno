@@ -45,6 +45,8 @@ pub mod profile;
 pub mod rules;
 pub mod store;
 pub mod tools;
+#[cfg(test)]
+mod workflows;
 
 use accounts::Accounts;
 use allow::AllowInbox;

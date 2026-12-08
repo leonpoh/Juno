@@ -657,10 +657,15 @@ async fn profile(handsoff: &Handsoff, session: &str, agent: &str, args: &Value) 
                     json!({"status": "awaiting_person", "requestId": item.id}),
                     "Asked the person. Call juno_ask with this requestId to keep waiting, or carry on with other fields meanwhile.",
                 ),
-                (_, Some(answer)) => text(
-                    json!({"status": "answered", "answer": answer}),
-                    "The person answered; it is saved for next time. Use exactly this answer.",
-                ),
+                (_, Some(answer)) => {
+                    // Saved here as well as by the inbox route, so an answer given on any
+                    // surface (the app, later the phone) reaches the bank before the agent uses it.
+                    handsoff.remember_answer(&question, answer).await;
+                    text(
+                        json!({"status": "answered", "answer": answer}),
+                        "The person answered; it is saved for next time. Use exactly this answer.",
+                    )
+                }
                 _ => text(
                     json!({"status": "declined"}),
                     "The person chose not to answer. Leave the field empty if optional, or skip this application.",

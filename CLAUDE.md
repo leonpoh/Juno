@@ -24,6 +24,7 @@ BrowserOS neo app.
 - `docs/handsoff/ACCOUNTS.md`: one-tap sign-up and the account registry
 - `docs/handsoff/PAGE_TOOLS.md`: turning pages into typed tools, recipes, widgets
 - `docs/handsoff/TEST_PLAN.md`: benchmark and baselines; the definition of done
+- `docs/handsoff/WORKFLOW_TESTS.md`: whole-errand test cases (agent, browser and person together)
 - `docs/handsoff/DECISIONS.md`: decisions so far and why
 - `docs/handsoff/RESEARCH.md`: competitors, BrowserOS code map, sources
 - `docs/handsoff/ROADMAP.md`: milestones M0–M5 and what "done" means for each
