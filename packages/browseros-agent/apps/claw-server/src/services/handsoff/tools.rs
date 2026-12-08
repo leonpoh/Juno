@@ -21,6 +21,7 @@ pub const ASK_TOOL: &str = "juno_ask";
 pub const CLAIM_TOOL: &str = "juno_claim";
 pub const DONE_TOOL: &str = "juno_done";
 pub const PROFILE_TOOL: &str = "juno_profile";
+pub use super::accounts_tool::ACCOUNTS_TOOL;
 
 const ASK_WAIT: Duration = Duration::from_secs(20);
 
@@ -30,7 +31,7 @@ const CLAIM_DESCRIPTION: &str = "Claim a job in the shared ledger before startin
 const PROFILE_DESCRIPTION: &str = "The person's own facts, from their local profile and answer bank. Use it for every value you fill about them; never invent one. action \"get\": fields by name (fullName, email, phone, location, linkedin, github, portfolio, rightToWork, noticePeriod, salaryExpectation, workHistory, education, skills, cvs); fields that need the person's OK open an Allow item and come back as \"awaiting_person\". action \"answer\": the saved answer to a form question; a new question is asked once in the Allow inbox and saved. action \"check\": read-back before submitting, lists any value not backed by the profile.";
 const DONE_DESCRIPTION: &str = "Finish your errand with a short summary and proof (confirmation numbers, links, what was sent). Shown on the errand's card as Done.";
 
-fn schema(value: Value) -> rmcp::model::JsonObject {
+pub(super) fn schema(value: Value) -> rmcp::model::JsonObject {
     match value {
         Value::Object(map) => map,
         _ => rmcp::model::JsonObject::new(),
@@ -138,6 +139,7 @@ pub fn tools() -> Vec<Tool> {
                 .destructive(false)
                 .idempotent(true),
         ),
+        super::accounts_tool::definition(),
     ]
 }
 
@@ -145,7 +147,7 @@ pub fn tools() -> Vec<Tool> {
 pub fn is_tool(name: &str) -> bool {
     matches!(
         name,
-        STATUS_TOOL | ASK_TOOL | CLAIM_TOOL | DONE_TOOL | PROFILE_TOOL
+        STATUS_TOOL | ASK_TOOL | CLAIM_TOOL | DONE_TOOL | PROFILE_TOOL | ACCOUNTS_TOOL
     )
 }
 
@@ -154,7 +156,7 @@ pub fn tool(name: &str) -> Option<Tool> {
     tools().into_iter().find(|tool| tool.name == name)
 }
 
-fn text(value: Value, message: impl Into<String>) -> CallToolResult {
+pub(super) fn text(value: Value, message: impl Into<String>) -> CallToolResult {
     let mut result = CallToolResult::success(vec![ContentBlock::text(format!(
         "{} {}",
         value,
@@ -164,11 +166,11 @@ fn text(value: Value, message: impl Into<String>) -> CallToolResult {
     result
 }
 
-fn error(message: impl Into<String>) -> CallToolResult {
+pub(super) fn error(message: impl Into<String>) -> CallToolResult {
     CallToolResult::error(vec![ContentBlock::text(message.into())])
 }
 
-fn str_arg(args: &Value, key: &str) -> Option<String> {
+pub(super) fn str_arg(args: &Value, key: &str) -> Option<String> {
     args.get(key)
         .and_then(Value::as_str)
         .map(str::trim)
@@ -176,13 +178,15 @@ fn str_arg(args: &Value, key: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-/// Runs one of Juno's tools for an agent session.
+/// Runs one of Juno's tools for an agent session. `browser` is the session's captured view,
+/// present only for tools that touch the browser itself (`juno_accounts` saving a password).
 pub async fn call(
     handsoff: &Handsoff,
     session: &str,
     agent: &str,
     name: &str,
     args: &Value,
+    browser: Option<&browseros_core::BrowserView>,
 ) -> CallToolResult {
     match name {
         STATUS_TOOL => status(handsoff, session, agent, args).await,
@@ -190,6 +194,9 @@ pub async fn call(
         CLAIM_TOOL => claim(handsoff, session, agent, args).await,
         DONE_TOOL => done(handsoff, session, args).await,
         PROFILE_TOOL => profile(handsoff, session, agent, args).await,
+        ACCOUNTS_TOOL => {
+            super::accounts_tool::call(handsoff, session, agent, args, browser).await
+        }
         _ => error(format!("Unknown Juno tool {name}")),
     }
 }
@@ -454,7 +461,7 @@ async fn done(handsoff: &Handsoff, session: &str, args: &Value) -> CallToolResul
 }
 
 /// Opens (or joins) an Allow item and waits a bounded chunk for it, consuming it once decided.
-async fn open_and_wait(handsoff: &Handsoff, request: OpenItem) -> super::allow::AllowItem {
+pub(super) async fn open_and_wait(handsoff: &Handsoff, request: OpenItem) -> super::allow::AllowItem {
     let (item, created) = handsoff.inbox.open(request).await;
     if created {
         let mut record = AuditRecord::new(AuditEvent::ItemOpened, item.headline.clone(), "agent");

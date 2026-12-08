@@ -10,6 +10,9 @@
 //!                                         │ remembered choices
 //!                                         ▼
 //!                                    RuleStore (rules.json)      ConsentAudit (consent-audit.jsonl)
+//!
+//!  juno_accounts ─► Accounts (accounts.json): caps + alias + sign-up card; an approved sign-up
+//!                   lets the gate pass that site's "Create account" for the same session.
 //! ```
 //!
 //! Scripts (`run`) reach the same gate through `ScriptInnerCallHook::gate_primitive`, so there is
@@ -19,6 +22,8 @@
 //! `api/mcp/effects/handsoff_checks.rs` and `api/http/handsoff.rs` are the thin glue into
 //! BrowserOS's dispatch pipeline and the cockpit API.
 
+pub mod accounts;
+mod accounts_tool;
 pub mod allow;
 pub mod audit;
 #[allow(clippy::too_many_arguments)]
@@ -31,6 +36,7 @@ pub mod rules;
 pub mod store;
 pub mod tools;
 
+use accounts::Accounts;
 use allow::AllowInbox;
 use audit::ConsentAudit;
 use mission::Mission;
@@ -55,6 +61,7 @@ pub struct Handsoff {
     pub audit: ConsentAudit,
     pub mission: Mission,
     pub profile: ProfileStore,
+    pub accounts: Accounts,
     fills: Mutex<HashMap<u32, PageFills>>,
 }
 
@@ -72,6 +79,7 @@ impl Handsoff {
             audit: ConsentAudit::new(store.clone()),
             mission: Mission::open(store.clone()),
             profile: ProfileStore::open(store.clone()),
+            accounts: Accounts::open(store.clone()),
             store,
             fills: Mutex::new(HashMap::new()),
         }

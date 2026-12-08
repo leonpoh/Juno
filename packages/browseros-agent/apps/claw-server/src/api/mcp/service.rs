@@ -1633,12 +1633,29 @@ impl ServerHandler for ClawMcpService {
                 .call_request_human_help(&started, &raw_args, context.ct.clone())
                 .await)
         } else if is_handsoff {
+            // Only juno_accounts touches the browser (saving a generated password), so only it
+            // captures the session's view, through the same admission as every browser tool.
+            let view = if request.name == crate::services::handsoff::tools::ACCOUNTS_TOOL {
+                let binding = self
+                    .state
+                    .targets
+                    .binding_for_execution(started.session.id())
+                    .await
+                    .map_err(|error| McpError::invalid_request(error.to_string(), None))?;
+                match self.state.browser.session().await {
+                    Some(browser) => Some(capture_view(&self.state, browser, binding, false).await),
+                    None => None,
+                }
+            } else {
+                None
+            };
             Ok(crate::services::handsoff::tools::call(
                 &self.state.handsoff,
                 started.session.id().as_str(),
                 &started.agent_label,
                 &request.name,
                 &raw_args,
+                view.as_ref(),
             )
             .await)
         } else if is_await_help {

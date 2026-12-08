@@ -91,6 +91,15 @@ pub fn router(state: AppState) -> Router<AppState> {
             axum::routing::delete(handsoff::delete_rule),
         )
         .route("/api/v1/handsoff/audit", get(handsoff::audit))
+        .route("/api/v1/handsoff/accounts", get(handsoff::accounts))
+        .route(
+            "/api/v1/handsoff/accounts/settings",
+            axum::routing::put(handsoff::put_account_settings),
+        )
+        .route(
+            "/api/v1/handsoff/accounts/{id}",
+            post(handsoff::account_change),
+        )
         .route(
             "/api/v1/handsoff/profile",
             get(handsoff::profile).put(handsoff::put_profile),

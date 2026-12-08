@@ -29,6 +29,8 @@ pub enum AuditEvent {
     ItemDecided,
     /// A rule was added, changed or removed.
     RuleChanged,
+    /// An account was created for the person, or its status changed.
+    AccountChanged,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

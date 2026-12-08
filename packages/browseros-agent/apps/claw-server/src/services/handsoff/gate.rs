@@ -154,6 +154,21 @@ pub async fn evaluate(handsoff: &Handsoff, request: GateRequest, wait: Duration)
             ))
         }
         Effect::Ask => {
+            // The person already approved this sign-up on its card (juno_accounts plan), so the
+            // site's own "Create account" button passes without a second ask. The window is
+            // bound to the session and site, and closes when the account is marked created.
+            if kind == ActionKind::CreateAccount
+                && let Some(site) = &site
+                && let Some(account) = handsoff
+                    .accounts
+                    .signup_approved(&request.session, site, now_ms())
+                    .await
+            {
+                let mut approved = record(AuditEvent::Approved, "person", None, None);
+                approved.rule = Some(format!("Sign-up card for {account}"));
+                handsoff.audit.record(&approved);
+                return GateOutcome::Proceed;
+            }
             let fingerprint = fingerprint(&request);
             if let Some(outcome) = settle(
                 handsoff,
@@ -412,6 +427,56 @@ mod tests {
         // The approval was used up: the next identical submit asks again.
         assert!(matches!(
             evaluate(&handsoff, submit_click(url), Duration::ZERO).await,
+            GateOutcome::Hold { .. }
+        ));
+    }
+
+    #[tokio::test]
+    async fn an_approved_signup_card_passes_create_account_once_for_that_session_and_site() {
+        use crate::services::handsoff::accounts::{AccountStatus, LoginMethod, PlannedSignup};
+        let (_dir, handsoff) = handsoff();
+        let create = |session: &str, url: &str| {
+            let mut request = submit_click(url);
+            request.session = session.into();
+            request.input.target = Some(PageControl {
+                role: "button".into(),
+                name: "Create account".into(),
+            });
+            request
+        };
+        let url = "https://acme.wd3.myworkdayjobs.com/en-US/careers/createAccount";
+        assert!(matches!(
+            evaluate(&handsoff, create("s1", url), Duration::ZERO).await,
+            GateOutcome::Hold { .. }
+        ));
+        let account = handsoff
+            .accounts
+            .approve(PlannedSignup {
+                site: "myworkdayjobs.com".into(),
+                login: "leon+myworkdayjobs@gmail.com".into(),
+                method: LoginMethod::Email,
+                why: "Apply to Acme".into(),
+                shared: vec![],
+                agent: "Claude".into(),
+                session: "s1".into(),
+                errand: None,
+            })
+            .await;
+        assert_eq!(
+            evaluate(&handsoff, create("s1", url), Duration::ZERO).await,
+            GateOutcome::Proceed
+        );
+        // Another agent does not ride on this approval.
+        assert!(matches!(
+            evaluate(&handsoff, create("s2", url), Duration::ZERO).await,
+            GateOutcome::Hold { .. }
+        ));
+        handsoff
+            .accounts
+            .update(&account.id, |account| account.status = AccountStatus::Active)
+            .await;
+        assert!(matches!(
+            evaluate(&handsoff, create("s1", url), Duration::ZERO).await,
             GateOutcome::Hold { .. }
         ));
     }

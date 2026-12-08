@@ -367,3 +367,63 @@ pub(super) async fn put_profile(
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     Ok(Json(json!({"saved": true})))
 }
+
+/// GET /api/v1/handsoff/accounts: the account registry and its sign-up settings.
+pub(super) async fn accounts(State(state): State<AppState>) -> Json<Value> {
+    Json(serde_json::to_value(state.handsoff.accounts.registry().await).unwrap_or(Value::Null))
+}
+
+/// PUT /api/v1/handsoff/accounts/settings: sign-up caps, the alias provider, per-site limits.
+pub(super) async fn put_account_settings(
+    State(state): State<AppState>,
+    Json(settings): Json<crate::services::handsoff::accounts::Settings>,
+) -> Json<Value> {
+    state.handsoff.accounts.set_settings(settings).await;
+    Json(json!({"saved": true}))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct AccountChange {
+    /// Clean-up for an agent to do; `null` withdraws it.
+    #[serde(default)]
+    request: Option<crate::services::handsoff::accounts::AccountRequest>,
+    /// Set directly by the person, e.g. "closed" after closing it themselves.
+    #[serde(default)]
+    status: Option<crate::services::handsoff::accounts::AccountStatus>,
+}
+
+/// POST /api/v1/handsoff/accounts/{id}: the person asks for clean-up or corrects a status.
+/// Requests show up for agents through `juno_accounts action=requests`.
+pub(super) async fn account_change(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<AccountChange>,
+) -> Result<Json<Value>, StatusCode> {
+    let note = match (&body.request, &body.status) {
+        (Some(request), _) => format!("You asked: {}", request.label()),
+        (None, Some(status)) => format!("You marked it {}", status.label()),
+        (None, None) => "You withdrew the request".to_string(),
+    };
+    let account = state
+        .handsoff
+        .accounts
+        .update(&id, |account| {
+            account.request = body.request;
+            if let Some(status) = body.status {
+                account.status = status;
+            }
+            account
+                .history
+                .push(crate::services::handsoff::accounts::HistoryNote {
+                    at_ms: now_ms(),
+                    note: note.clone(),
+                });
+        })
+        .await
+        .ok_or(StatusCode::NOT_FOUND)?;
+    let mut record = AuditRecord::new(AuditEvent::AccountChanged, note, "person");
+    record.site = Some(account.site.clone());
+    state.handsoff.audit.record(&record);
+    Ok(Json(serde_json::to_value(account).unwrap_or(Value::Null)))
+}
