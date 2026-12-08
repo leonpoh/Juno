@@ -90,7 +90,7 @@ export function Profile() {
     <Page>
       <PageHeader
         title="Profile and answers"
-        back={{ to: '/', label: 'Mission control' }}
+        back={{ to: '/', label: 'Home' }}
         lede="Agents fill forms only from here. Encrypted on this computer."
         actions={
           <Button onClick={onSave} disabled={save.isPending}>

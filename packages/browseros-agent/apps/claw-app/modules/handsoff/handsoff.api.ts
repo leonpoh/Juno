@@ -18,15 +18,20 @@ import type {
   AccountRequest,
   AccountSettings,
   AccountStatus,
+  AgentAction,
+  AgentsData,
   AllowInbox,
   AuditRecord,
   ItemDecision,
   JobAction,
   Mission,
+  NewCard,
   Pipeline,
   Rule,
   RuleKind,
+  SpendingLimits,
   Vault,
+  Wallet,
 } from './handsoff.types'
 
 const KEY = ['handsoff'] as const
@@ -38,7 +43,11 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
     headers: { 'content-type': 'application/json', ...init?.headers },
   })
   if (!response.ok) {
-    throw new Error(`Juno API ${path}: ${response.status}`)
+    // The server words its refusals for people ("The browser isn't connected."); show those.
+    const body = (await response.json().catch(() => null)) as {
+      error?: string
+    } | null
+    throw new Error(body?.error ?? `Juno API ${path}: ${response.status}`)
   }
   if (response.status === 204) return undefined as T
   return (await response.json()) as T
@@ -226,5 +235,63 @@ export function useJobAction() {
         method: 'POST',
         body: JSON.stringify({ action, note }),
       }),
+  )
+}
+
+/** "Show me": brings the item's tab forward and points at the exact control. Never decides. */
+export function useShowItem() {
+  return useMutation({
+    mutationFn: (id: string) =>
+      call<{ shown: 'pointed' | 'tab' | 'no_tab' }>(
+        `/allow/${encodeURIComponent(id)}/show`,
+        { method: 'POST' },
+      ),
+  })
+}
+
+export function useAgents() {
+  return useQuery({
+    queryKey: [...KEY, 'agents'],
+    queryFn: () => call<AgentsData>('/agents'),
+    refetchInterval: 5000,
+  })
+}
+
+export function useAgentChange() {
+  return useHandsoffMutation(
+    ({
+      name,
+      action,
+      tokensPerDay,
+    }: {
+      name: string
+      action: AgentAction
+      tokensPerDay?: number | null
+    }) =>
+      call(`/agents/${encodeURIComponent(name)}`, {
+        method: 'POST',
+        body: JSON.stringify({ action, tokensPerDay }),
+      }),
+  )
+}
+
+export function useWallet() {
+  return useQuery({
+    queryKey: [...KEY, 'wallet'],
+    queryFn: () => call<Wallet>('/wallet'),
+    refetchInterval: 10000,
+  })
+}
+
+export function useSaveLimits() {
+  return useHandsoffMutation((limits: SpendingLimits) =>
+    call('/wallet/limits', { method: 'PUT', body: JSON.stringify(limits) }),
+  )
+}
+
+/** The card goes straight into the browser's own card store; Juno keeps nothing. */
+export function useAddCard() {
+  return useHandsoffMutation((card: NewCard) =>
+    call('/wallet/cards', { method: 'POST', body: JSON.stringify(card) }),
   )
 }

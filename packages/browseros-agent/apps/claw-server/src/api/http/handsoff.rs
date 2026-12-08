@@ -96,7 +96,15 @@ pub(super) async fn allow_list(State(state): State<AppState>) -> Json<Value> {
             }),
         }
     }
-    let needs_you: usize = groups.iter().map(|group| group.count).sum();
+    // The badge counts what needs the person now: not "Later", never an update.
+    let needs_you = groups
+        .iter()
+        .flat_map(|group| &group.items)
+        .filter(|item| {
+            item.state == crate::services::handsoff::allow::ItemState::Pending
+                && item.lane != crate::services::handsoff::allow::Lane::Updates
+        })
+        .count();
     Json(json!({ "needsYou": needs_you, "groups": groups }))
 }
 

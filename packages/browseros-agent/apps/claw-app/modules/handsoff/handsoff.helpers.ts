@@ -16,7 +16,9 @@ import type {
   ErrandStatus,
   ItemKind,
   JobStage,
+  Lane,
   PipelineJob,
+  Remember,
   Rule,
   Scope,
 } from './handsoff.types'
@@ -39,6 +41,94 @@ export const KIND_LABEL: Record<ItemKind, string> = {
   answer: 'Questions',
   access: 'Sites to open yourself',
   other: 'Other',
+  update: 'Updates',
+}
+
+/** Lanes in the order the person sees them, with what each one is for. */
+export const LANES: { lane: Lane; label: string; lede: string }[] = [
+  {
+    lane: 'approve',
+    label: 'Approve',
+    lede: 'Say yes or no to something an agent wants to do as you.',
+  },
+  {
+    lane: 'do',
+    label: 'Do',
+    lede: 'Only your hands can do these, in the page. Show me points at the exact spot.',
+  },
+  {
+    lane: 'answer',
+    label: 'Answer',
+    lede: 'Questions about you, answered once and saved.',
+  },
+  {
+    lane: 'updates',
+    label: 'Updates',
+    lede: 'Worth knowing; nothing to do.',
+  },
+]
+
+/** The lane an item belongs to; older servers don't send one. */
+export function laneOf(item: AllowItem): Lane {
+  if (item.lane) return item.lane
+  switch (item.kind) {
+    case 'approve':
+    case 'permission':
+      return 'approve'
+    case 'answer':
+      return 'answer'
+    case 'update':
+      return 'updates'
+    default:
+      return 'do'
+  }
+}
+
+/** Items by lane, in lane order, oldest first, "Later" last within a lane. */
+export function byLane(items: AllowItem[]): Record<Lane, AllowItem[]> {
+  const out: Record<Lane, AllowItem[]> = {
+    approve: [],
+    do: [],
+    answer: [],
+    updates: [],
+  }
+  for (const item of items) out[laneOf(item)].push(item)
+  for (const lane of Object.values(out)) {
+    lane.sort(
+      (a, b) =>
+        Number(a.state === 'later') - Number(b.state === 'later') ||
+        a.createdMs - b.createdMs,
+    )
+  }
+  return out
+}
+
+export const REMEMBER_LABEL: Record<Remember, string> = {
+  once: 'Just this once',
+  errand: 'For this errand',
+  site: 'Always on this site',
+  agent: 'Always for this agent',
+  always: 'Always',
+}
+
+/** "1.2M", "640k", "900". */
+export function formatTokens(count: number): string {
+  if (count >= 1_000_000)
+    return `${(count / 1_000_000).toFixed(count >= 10_000_000 ? 0 : 1)}M`
+  if (count >= 1_000) return `${Math.round(count / 1_000)}k`
+  return String(count)
+}
+
+/** "S$42.90" from minor units. */
+export function money(minor: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: 'currency',
+      currency,
+    }).format(minor / 100)
+  } catch {
+    return `${currency} ${(minor / 100).toFixed(2)}`
+  }
 }
 
 /** "3 min ago", "just now", "2 h ago". */
@@ -89,7 +179,9 @@ export function batchLabel(kind: ItemKind, count: number): string {
 export function scopeLabel(scope: Scope): string {
   switch (scope.type) {
     case 'all':
-      return 'All sites'
+      return 'Everyone, everywhere'
+    case 'agent':
+      return `Agent ${scope.agent}`
     case 'site':
       return scope.site
     case 'errand':

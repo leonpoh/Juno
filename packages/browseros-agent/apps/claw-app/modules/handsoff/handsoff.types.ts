@@ -15,9 +15,22 @@ export type ItemKind =
   | 'answer'
   | 'access'
   | 'other'
+  | 'update'
+
+/** The four lanes of the one Inbox. Every kind belongs to exactly one. */
+export type Lane = 'approve' | 'do' | 'answer' | 'updates'
+
+/** The exact control in the live tab an item is about, for Show me. */
+export interface ItemTarget {
+  role?: string
+  name?: string
+  node?: number
+  css?: string
+  hint?: string
+}
 
 export type ItemState = 'pending' | 'approved' | 'declined' | 'done' | 'later'
-export type Remember = 'once' | 'errand' | 'site' | 'always'
+export type Remember = 'once' | 'errand' | 'site' | 'agent' | 'always'
 
 export interface LabelledValue {
   label: string
@@ -27,6 +40,7 @@ export interface LabelledValue {
 export interface AllowItem {
   id: string
   kind: ItemKind
+  lane: Lane
   headline: string
   detail?: string
   values: LabelledValue[]
@@ -40,6 +54,7 @@ export interface AllowItem {
   browserTabId?: number
   url?: string
   title?: string
+  target?: ItemTarget
   rememberOptions: Remember[]
   mainAction: string
   createdMs: number
@@ -124,6 +139,7 @@ export interface Mission {
 export type Effect = 'allow' | 'ask' | 'never'
 export type Scope =
   | { type: 'all' }
+  | { type: 'agent'; agent: string }
   | { type: 'site'; site: string }
   | { type: 'errand'; errand: string }
 
@@ -286,6 +302,7 @@ export interface PipelineJob {
   salary?: string
   stage: JobStage
   agent: string
+  errand?: string
   createdMs: number
   updatedMs: number
   draft?: JobDraft
@@ -312,3 +329,95 @@ export type JobAction =
   | 'request_changes'
   | 'interview'
   | 'closed'
+
+/** One agent on the roster (an MCP client, by the name it reports). */
+export interface AgentView {
+  name: string
+  firstSeenMs: number
+  lastSeenMs: number
+  paused: boolean
+  removed: boolean
+  limits: { perDay?: number | null }
+  parent?: string
+  children: string[]
+  /** Metered tokens today, sub-agents included. */
+  tokensToday: number
+  /** Tokens on a flat subscription today: listed, never limited. */
+  unmeteredToday: number
+  allowanceToday?: number
+  stopped?: string
+}
+
+export interface TokenUse {
+  atMs: number
+  agent: string
+  errand?: string
+  input: number
+  output: number
+  model?: string
+  metered: boolean
+}
+
+export interface AgentsData {
+  agents: AgentView[]
+  ledger: TokenUse[]
+}
+
+export type AgentAction = 'pause' | 'resume' | 'remove' | 'restore' | 'limits'
+
+/** A card in the browser's own card store: metadata only, never the number. */
+export interface WalletCard {
+  cardId: string
+  network: string
+  lastFour: string
+  expiryMonth: number
+  expiryYear: number
+  expired: boolean
+  name: string
+  nickname?: string
+  kind: string
+}
+
+export interface SpendingLimits {
+  currency: string
+  /** Minor units (cents). */
+  perPayment: number
+  perDay: number
+  perErrand: number
+}
+
+export type PaymentStatus =
+  | 'requested'
+  | 'approved'
+  | 'declined'
+  | 'paid'
+  | 'expired'
+  | 'not_completed'
+
+export interface PaymentRecord {
+  id: string
+  site: string
+  merchant: string
+  amount: number
+  currency: string
+  items: string[]
+  cardLabel: string
+  agent: string
+  errand?: string
+  status: PaymentStatus
+  createdMs: number
+}
+
+export interface Wallet {
+  cards: WalletCard[]
+  cardsError?: string | null
+  limits: SpendingLimits
+  payments: PaymentRecord[]
+}
+
+export interface NewCard {
+  number: string
+  expiryMonth: number
+  expiryYear: number
+  name?: string
+}

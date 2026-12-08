@@ -7,12 +7,15 @@ import { Analytics } from '@/modules/analytics/Analytics'
 import { Audit } from '@/screens/audit/Audit'
 import { Cockpit } from '@/screens/cockpit/Cockpit'
 import { Accounts } from '@/screens/handsoff/Accounts'
-import { AllowInbox } from '@/screens/handsoff/AllowInbox'
+import { Agents } from '@/screens/handsoff/Agents'
+import { ErrandPage } from '@/screens/handsoff/ErrandPage'
+import { Home } from '@/screens/handsoff/Home'
+import { Inbox } from '@/screens/handsoff/Inbox'
 import { JobReview } from '@/screens/handsoff/JobReview'
 import { Jobs } from '@/screens/handsoff/Jobs'
-import { MissionControl } from '@/screens/handsoff/MissionControl'
 import { Permissions } from '@/screens/handsoff/Permissions'
 import { Profile } from '@/screens/handsoff/Profile'
+import { Spending } from '@/screens/handsoff/Spending'
 import { Mcp } from '@/screens/mcp/Mcp'
 import { Pro } from '@/screens/pro/Pro'
 import { Settings } from '@/screens/settings/Settings'
@@ -27,10 +30,16 @@ export function App() {
       <Analytics />
       <Routes>
         <Route element={<AppLayout />}>
-          {/* Juno: mission control is home; BrowserOS's cockpit stays one click away. */}
-          <Route path="/" element={<MissionControl />} />
+          {/* Juno: Home, Inbox and Activity daily; errands (and a job search's board) open
+              from Home; configuration sits under Manage. BrowserOS's cockpit stays reachable. */}
+          <Route path="/" element={<Home />} />
           <Route path="/cockpit" element={<Cockpit />} />
-          <Route path="/allow" element={<AllowInbox />} />
+          <Route path="/inbox" element={<Inbox />} />
+          <Route path="/allow" element={<Navigate to="/inbox" replace />} />
+          <Route path="/errands/:errandId" element={<ErrandPage />} />
+          <Route path="/agents" element={<Agents />} />
+          <Route path="/spending" element={<Spending />} />
+          <Route path="/wallet" element={<Navigate to="/spending" replace />} />
           <Route path="/permissions" element={<Permissions />} />
           <Route path="/accounts" element={<Accounts />} />
           <Route path="/jobs" element={<Jobs />} />

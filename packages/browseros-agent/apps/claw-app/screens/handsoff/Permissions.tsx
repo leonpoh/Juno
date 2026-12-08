@@ -3,13 +3,16 @@
  * Copyright 2026 Juno contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * The permission ledger: every standing rule and remembered grant in one list, each revocable in
- * one click, plus a form for new rules and the consent audit (every hold, decision, rule match
- * and refusal, with who decided). The browser enforces these rules; agents cannot change them.
+ * The permission ledger: every standing rule and remembered grant, grouped by scope from the
+ * widest to the narrowest (everyone, one agent, one site, one errand), each revocable in one
+ * click, plus a form for new rules and the consent audit. A narrower scope wins over a wider one,
+ * except that "Never" wins everywhere. The browser enforces these rules; agents cannot change
+ * them. Opened from the Agents page with ?agent=, it shows and adds that agent's rules.
  */
 
 import { Trash2 } from 'lucide-react'
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { Page } from '@/components/layout/Page'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/button'
@@ -35,31 +38,57 @@ const EFFECT_TONE: Record<Effect, string> = {
   never: 'text-rose-700 dark:text-rose-300',
 }
 
+/** Scopes from the widest to the narrowest; the narrowest that matches decides. */
+const SCOPE_GROUPS: {
+  type: Rule['scope']['type']
+  label: string
+  lede: string
+}[] = [
+  { type: 'all', label: 'Everyone', lede: 'Every agent, on every site.' },
+  { type: 'agent', label: 'One agent', lede: 'An agent and its sub-agents.' },
+  { type: 'site', label: 'One site', lede: 'Any agent, on that site.' },
+  { type: 'errand', label: 'One errand', lede: 'Ends with the errand.' },
+]
+
 export function Permissions() {
   const rules = useRules()
   const audit = useConsentAudit(100)
   const revoke = useRevokeRule()
-  const sorted = sortRules(rules.data?.rules ?? [])
+  const [params] = useSearchParams()
+  const agent = params.get('agent')
+  const sorted = sortRules(rules.data?.rules ?? []).filter(
+    (rule) =>
+      !agent ||
+      (rule.scope.type === 'agent' &&
+        rule.scope.agent.toLowerCase() === agent.toLowerCase()),
+  )
+  const groups = SCOPE_GROUPS.map((group) => ({
+    ...group,
+    rules: sorted.filter((rule) => rule.scope.type === group.type),
+  })).filter((group) => group.rules.length > 0)
   return (
     <Page>
       <PageHeader
-        title="Permissions"
-        back={{ to: '/', label: 'Mission control' }}
-        lede="What agents may do without asking, must ask about, or may never do. The browser enforces these; agents can't get around them."
+        title={agent ? `Permissions for ${agent}` : 'Permissions'}
+        back={agent ? { to: '/agents', label: 'Agents' } : undefined}
+        lede="What agents may do without asking, must ask about, or may never do. A narrower scope wins, except Never, which wins everywhere. The browser enforces these; agents can't get around them."
       />
-      <NewRule kinds={rules.data?.kinds ?? []} />
-      <section aria-label="Rules" className="mt-6">
-        <h2 className="mb-2 font-semibold">Rules and grants</h2>
-        <div className="divide-y rounded-xl border">
-          {sorted.map((rule) => (
-            <RuleRow
-              key={rule.id}
-              rule={rule}
-              onRevoke={() => revoke.mutate(rule.id)}
-            />
-          ))}
-        </div>
-      </section>
+      <NewRule kinds={rules.data?.kinds ?? []} agent={agent} />
+      {groups.map((group) => (
+        <section key={group.type} aria-label={group.label} className="mt-6">
+          <h2 className="font-semibold">{group.label}</h2>
+          <p className="mb-2 text-muted-foreground text-sm">{group.lede}</p>
+          <div className="divide-y rounded-xl border">
+            {group.rules.map((rule) => (
+              <RuleRow
+                key={rule.id}
+                rule={rule}
+                onRevoke={() => revoke.mutate(rule.id)}
+              />
+            ))}
+          </div>
+        </section>
+      ))}
       <section aria-label="Audit" className="mt-8">
         <h2 className="mb-2 font-semibold">What was asked and decided</h2>
         <ol className="grid gap-1 text-sm">
@@ -117,8 +146,15 @@ function RuleRow({ rule, onRevoke }: { rule: Rule; onRevoke: () => void }) {
   )
 }
 
-function NewRule({ kinds }: { kinds: { kind: string; label: string }[] }) {
+function NewRule({
+  kinds,
+  agent,
+}: {
+  kinds: { kind: string; label: string }[]
+  agent: string | null
+}) {
   const save = useSaveRule()
+  const [who, setWho] = useState(agent ?? '')
   const [site, setSite] = useState('')
   const [action, setAction] = useState('any')
   const [effect, setEffect] = useState<Effect>('never')
@@ -130,12 +166,18 @@ function NewRule({ kinds }: { kinds: { kind: string; label: string }[] }) {
       onSubmit={(event) => {
         event.preventDefault()
         const where = site.trim()
+        const by = who.trim()
+        // A site and an agent together: the site is the narrower scope, so it is the rule's.
         save.mutate({
           id: '',
-          scope: where ? { type: 'site', site: where } : { type: 'all' },
+          scope: where
+            ? { type: 'site', site: where }
+            : by
+              ? { type: 'agent', agent: by }
+              : { type: 'all' },
           action,
           effect,
-          label: `${kindLabel} on ${where || 'all sites'}: ${EFFECT_LABEL[effect].toLowerCase()}`,
+          label: `${kindLabel}${by && !where ? ` by ${by}` : ''} on ${where || 'all sites'}: ${EFFECT_LABEL[effect].toLowerCase()}`,
           source: 'person',
           createdMs: 0,
           expiresMs: until ? new Date(until).getTime() : undefined,
@@ -143,6 +185,15 @@ function NewRule({ kinds }: { kinds: { kind: string; label: string }[] }) {
         setSite('')
       }}
     >
+      <label htmlFor="rule-agent" className="grid gap-1 text-xs">
+        Agent (empty for everyone)
+        <Input
+          id="rule-agent"
+          value={who}
+          onChange={(e) => setWho(e.target.value)}
+          placeholder="Claude"
+        />
+      </label>
       <label htmlFor="rule-site" className="grid gap-1 text-xs">
         Site (empty for all)
         <Input

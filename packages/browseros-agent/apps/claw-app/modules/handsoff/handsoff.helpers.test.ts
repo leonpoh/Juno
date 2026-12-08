@@ -10,16 +10,26 @@ import {
   BOARD_COLUMNS,
   batchLabel,
   budgetLeft,
+  byLane,
   columnJobs,
   errandProgress,
+  formatTokens,
   isCalmHeadline,
   jobsNeedingYou,
+  laneOf,
+  money,
   scopeLabel,
   signupsLeftToday,
   sortAccounts,
   sortRules,
 } from './handsoff.helpers'
-import type { Account, ErrandCard, PipelineJob, Rule } from './handsoff.types'
+import type {
+  Account,
+  AllowItem,
+  ErrandCard,
+  PipelineJob,
+  Rule,
+} from './handsoff.types'
 
 function card(partial: Partial<ErrandCard>): ErrandCard {
   return {
@@ -86,7 +96,8 @@ describe('handsoff helpers', () => {
   })
 
   it('labels scopes, batches and orders rules', () => {
-    expect(scopeLabel({ type: 'all' })).toBe('All sites')
+    expect(scopeLabel({ type: 'all' })).toBe('Everyone, everywhere')
+    expect(scopeLabel({ type: 'agent', agent: 'Claude' })).toBe('Agent Claude')
     expect(scopeLabel({ type: 'site', site: 'lever.co' })).toBe('lever.co')
     expect(batchLabel('approve', 5)).toBe('Approve all 5')
     const rule = (
@@ -200,5 +211,84 @@ describe('job board', () => {
         job({ stage: 'submitted' }),
       ]),
     ).toBe(2)
+  })
+})
+
+describe('inbox lanes', () => {
+  const item = (partial: Partial<AllowItem>): AllowItem => ({
+    id: partial.id ?? 'i',
+    kind: 'approve',
+    lane: 'approve',
+    headline: 'x',
+    values: [],
+    agents: ['Claude'],
+    sessions: [],
+    waitingCount: 1,
+    rememberOptions: ['once'],
+    mainAction: 'Approve',
+    createdMs: 0,
+    expiresMs: 1,
+    state: 'pending',
+    ...partial,
+  })
+
+  it('keeps an email reply out of the payment lane', () => {
+    const lanes = byLane([
+      item({ id: 'pay', kind: 'approve', lane: 'approve' }),
+      item({ id: 'reply', kind: 'update', lane: 'updates' }),
+      item({ id: 'check', kind: 'check', lane: 'do' }),
+    ])
+    expect(lanes.approve.map((i) => i.id)).toEqual(['pay'])
+    expect(lanes.updates.map((i) => i.id)).toEqual(['reply'])
+    expect(lanes.do.map((i) => i.id)).toEqual(['check'])
+  })
+
+  it('works out a lane for items from an older server and puts Later last', () => {
+    const old = {
+      ...item({ kind: 'sign_in' }),
+      lane: undefined,
+    } as unknown as AllowItem
+    expect(laneOf(old)).toBe('do')
+    const lanes = byLane([
+      item({ id: 'later', state: 'later', createdMs: 1 }),
+      item({ id: 'now', createdMs: 5 }),
+    ])
+    expect(lanes.approve.map((i) => i.id)).toEqual(['now', 'later'])
+  })
+
+  it('formats tokens and money for people', () => {
+    expect(formatTokens(900)).toBe('900')
+    expect(formatTokens(640_000)).toBe('640k')
+    expect(formatTokens(1_200_000)).toBe('1.2M')
+    expect(money(4290, 'SGD')).toContain('42.90')
+  })
+})
+
+describe('takeover bar for Juno items', () => {
+  it('shows a pending Do item on its own tab, worded as what is needed', async () => {
+    const { junoContextFor } = await import('./handsoff-takeover')
+    const items = [
+      {
+        id: 'allow-1',
+        kind: 'check',
+        lane: 'do',
+        headline: "Acme wants to check you're human",
+        values: [],
+        agents: ['Claude'],
+        sessions: ['s1'],
+        waitingCount: 1,
+        browserTabId: 7,
+        target: { css: '#human-check', hint: 'Tick the box' },
+        rememberOptions: [],
+        mainAction: 'Open and verify',
+        createdMs: 5,
+        expiresMs: 10,
+        state: 'pending',
+      },
+    ] as AllowItem[]
+    const context = junoContextFor(items, 7)
+    expect(context?.sessionId).toBe('juno:allow-1')
+    expect(context?.resumeHint).toBe('Tick the box')
+    expect(junoContextFor(items, 8)).toBeNull()
   })
 })

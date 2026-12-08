@@ -260,7 +260,7 @@ impl Agents {
         let standing = Self::standing_in(saved, uses, name, now);
         standing.over.then(|| {
             format!(
-                "Today's token allowance is used up ({} of {}). An approval for more is in the person's Allow inbox; page work waits until then.",
+                "Today's token allowance is used up ({} of {}). The person has been asked for more in Juno's Inbox; page work waits until then.",
                 standing.used_today,
                 standing.allowance.unwrap_or_default()
             )

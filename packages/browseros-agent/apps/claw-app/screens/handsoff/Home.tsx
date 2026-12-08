@@ -3,37 +3,51 @@
  * Copyright 2026 Juno contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * Mission control: Juno's home. One card per errand, sorted by what needs the person (needs
- * you, working, parked, stopped, done), each readable in under five seconds: a status word, one
- * line of plain words, progress, and who is waiting. Below the cards, the glance wall shows a
- * live thumbnail of every agent's page. Everything a person can do to an agent (pause, redirect,
- * stop, take over) is one click from here, and one button stops them all.
+ * Home: what is happening now. At the top, the needs-you strip: the few things only the person
+ * can do, each with its main button and "Show me". Then one card per errand, sorted by what
+ * needs the person (needs you, working, parked, stopped, done), each readable in under five
+ * seconds; an errand opens its own page (its agents, its asks, and for a job search the job
+ * board). Below, the glance wall shows a live thumbnail of every agent's page. Pause, redirect,
+ * stop and take over are one click from here, and one button stops them all.
  */
 
-import { Hand, Inbox, OctagonX, Pause, Play, Send } from 'lucide-react'
+import {
+  ArrowRight,
+  BriefcaseBusiness,
+  Hand,
+  Inbox,
+  OctagonX,
+  Pause,
+  Play,
+  Send,
+} from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Page } from '@/components/layout/Page'
 import { PageHeader } from '@/components/layout/PageHeader'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { apiBaseUrl } from '@/modules/api/client'
 import {
+  useAllowInbox,
   useErrandAction,
   useHandsoffLive,
+  useJobs,
   useMission,
   useStopAll,
 } from '@/modules/handsoff/handsoff.api'
 import {
   ago,
   budgetLeft,
+  byLane,
   errandProgress,
 } from '@/modules/handsoff/handsoff.helpers'
 import type { AgentStatus, ErrandCard } from '@/modules/handsoff/handsoff.types'
+import { ItemCard } from './Inbox'
 import { StatusPill } from './StatusPill'
 
-export function MissionControl() {
+export function Home() {
   useHandsoffLive()
   const mission = useMission()
   const stopAll = useStopAll()
@@ -45,16 +59,16 @@ export function MissionControl() {
   return (
     <Page>
       <PageHeader
-        title="Mission control"
-        lede="Every errand and what it needs from you. Agents ask here, never in an error."
+        title="Home"
+        lede="What your agents are doing, and the few things only you can do."
         actions={
           <div className="flex items-center gap-2">
             <Button
               variant={needsYou > 0 ? 'default' : 'outline'}
-              onClick={() => navigate('/allow')}
+              onClick={() => navigate('/inbox')}
             >
               <Inbox />
-              Allow inbox
+              Inbox
               {needsYou > 0 && (
                 <span className="ml-1 rounded-full bg-background/20 px-1.5 text-xs">
                   {needsYou}
@@ -77,12 +91,14 @@ export function MissionControl() {
           Juno's service isn't answering yet. It starts with the browser.
         </p>
       )}
+      <NeedsYouStrip />
       {mission.isSuccess && errands.length === 0 && <EmptyState />}
       <section aria-label="Errands" className="grid gap-3">
         {open.map((errand) => (
           <ErrandCardView key={errand.id} errand={errand} />
         ))}
       </section>
+      <LooseJobs errands={errands} />
       {open.some((e) => e.agents.length > 0) && <GlanceWall errands={open} />}
       {done.length > 0 && (
         <section aria-label="Done" className="mt-8 grid gap-3">
@@ -96,6 +112,67 @@ export function MissionControl() {
   )
 }
 
+/** Jobs found outside any errand still need a way in: a quiet link to the board. */
+function LooseJobs({ errands }: { errands: ErrandCard[] }) {
+  const jobs = useJobs()
+  const ids = new Set(errands.map((e) => e.id))
+  const loose = Object.values(jobs.data?.jobs ?? {}).filter(
+    (job) => !job.errand || !ids.has(job.errand),
+  )
+  if (loose.length === 0) return null
+  return (
+    <Link
+      to="/jobs"
+      className="mt-3 inline-flex items-center gap-2 text-muted-foreground text-sm underline-offset-4 hover:underline"
+    >
+      <BriefcaseBusiness className="size-4" /> Job board ({loose.length}{' '}
+      {loose.length === 1 ? 'role' : 'roles'})
+    </Link>
+  )
+}
+
+const STRIP_SIZE = 3
+
+/**
+ * The needs-you strip: the oldest few Approve, Do and Answer items, decided right here. Updates
+ * never appear; the rest wait in the Inbox.
+ */
+function NeedsYouStrip() {
+  const inbox = useAllowInbox()
+  const items = (inbox.data?.groups ?? []).flatMap((g) => g.items)
+  const lanes = byLane(items.filter((item) => item.state === 'pending'))
+  const urgent = [...lanes.approve, ...lanes.do, ...lanes.answer]
+  if (urgent.length === 0) return null
+  return (
+    <section
+      aria-label="Needs you"
+      className="mb-6 rounded-2xl border border-amber-500/40 bg-amber-500/5 p-4"
+    >
+      <header className="mb-3 flex items-center gap-2">
+        <Hand className="size-4 text-amber-700 dark:text-amber-300" />
+        <h2 className="font-semibold">Needs you</h2>
+        <span className="text-muted-foreground text-sm">
+          {urgent.length} {urgent.length === 1 ? 'thing' : 'things'}
+        </span>
+        <span className="flex-1" />
+        {urgent.length > STRIP_SIZE && (
+          <Link
+            to="/inbox"
+            className="inline-flex items-center gap-1 text-sm underline-offset-4 hover:underline"
+          >
+            All in Inbox <ArrowRight className="size-3.5" />
+          </Link>
+        )}
+      </header>
+      <div className="grid gap-2">
+        {urgent.slice(0, STRIP_SIZE).map((item) => (
+          <ItemCard key={item.id} item={item} compact />
+        ))}
+      </div>
+    </section>
+  )
+}
+
 function EmptyState() {
   return (
     <div className="rounded-xl border border-dashed p-8 text-center">
@@ -103,18 +180,22 @@ function EmptyState() {
       <p className="mt-1 text-muted-foreground text-sm">
         Ask your agent for an errand, for example "find 10 product roles in
         Singapore that fit my CV and apply to the best ones". It reports here as
-        it works, and asks you in the Allow inbox.
+        it works, and asks you in the Inbox.
       </p>
     </div>
   )
 }
 
-function ErrandCardView({ errand }: { errand: ErrandCard }) {
+export function ErrandCardView({ errand }: { errand: ErrandCard }) {
   const [expanded, setExpanded] = useState(false)
   const [redirect, setRedirect] = useState('')
   const action = useErrandAction()
+  const jobs = useJobs()
   const progress = errandProgress(errand)
   const left = budgetLeft(errand)
+  const hasJobs = Object.values(jobs.data?.jobs ?? {}).some(
+    (job) => job.errand === errand.id,
+  )
   const finished = errand.status === 'done'
   return (
     <article
@@ -125,7 +206,14 @@ function ErrandCardView({ errand }: { errand: ErrandCard }) {
     >
       <header className="flex flex-wrap items-center gap-3">
         <StatusPill status={errand.status} label={errand.statusLabel} />
-        <h3 className="min-w-0 flex-1 truncate font-semibold">{errand.goal}</h3>
+        <h3 className="min-w-0 flex-1 truncate font-semibold">
+          <Link
+            to={`/errands/${encodeURIComponent(errand.id)}`}
+            className="underline-offset-4 hover:underline"
+          >
+            {errand.goal}
+          </Link>
+        </h3>
         {progress && (
           <span className="text-muted-foreground text-sm tabular-nums">
             {progress.done} of {progress.total}
@@ -147,7 +235,7 @@ function ErrandCardView({ errand }: { errand: ErrandCard }) {
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
         {errand.needsYou > 0 && (
           <Link
-            to="/allow"
+            to={`/inbox?errand=${encodeURIComponent(errand.id)}`}
             className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-1 font-medium text-amber-800 dark:text-amber-200"
           >
             <Hand className="size-3" /> Needs you ({errand.needsYou})
@@ -158,6 +246,14 @@ function ErrandCardView({ errand }: { errand: ErrandCard }) {
           {errand.minutesUsed} min · budget {Math.round(left * 100)}% left
         </span>
         <span className="flex-1" />
+        {hasJobs && (
+          <Link
+            to={`/jobs?errand=${encodeURIComponent(errand.id)}`}
+            className={buttonVariants({ size: 'sm', variant: 'outline' })}
+          >
+            <BriefcaseBusiness /> Job board
+          </Link>
+        )}
         {!finished && (
           <>
             {errand.paused || errand.stoppedReason ? (
@@ -240,7 +336,7 @@ function ErrandCardView({ errand }: { errand: ErrandCard }) {
 }
 
 /** Agent detail: intent first, a plain-words timeline, sites touched, and proof one click away. */
-function AgentDetail({ agent }: { agent: AgentStatus }) {
+export function AgentDetail({ agent }: { agent: AgentStatus }) {
   return (
     <div className="grid gap-2">
       <div className="flex flex-wrap items-baseline gap-2">

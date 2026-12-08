@@ -32,9 +32,11 @@ import { useLiveSessions } from '@/modules/api/audit.hooks'
 import { useConnections } from '@/modules/api/connections.hooks'
 import { usePlan, usePlanPricing } from '@/modules/api/plan.hooks'
 import { useAttentionTitle } from '@/modules/attention/attention.hooks'
+import { useAllowInbox } from '@/modules/handsoff/handsoff.api'
 import { trialOfferDays } from '@/modules/plan/trial.helpers'
 import {
   isNavItemActive,
+  manageNavItems,
   type NavItem,
   planTagFor,
   primaryNavItems,
@@ -45,13 +47,13 @@ export function SidebarBrand() {
   return (
     <div className="flex items-center gap-2.5 px-1.5">
       <img
-        src="/icons/browserclaw.svg"
+        src="/icons/juno.svg"
         alt=""
         aria-hidden
         className="size-[30px] shrink-0 rounded-md"
       />
       <span className="truncate font-extrabold text-[16px] text-cyanotype-ink tracking-[-0.02em]">
-        BrowserOS neo
+        Juno
       </span>
     </div>
   )
@@ -151,8 +153,14 @@ export function AppSidebar() {
         <nav aria-label="Main">
           <NavMenu
             items={primaryNavItems}
-            badges={{ '/': <NeedsYouCount /> }}
+            badges={{ '/inbox': <NeedsYouCount /> }}
           />
+        </nav>
+        <nav aria-label="Manage" className="mt-5">
+          <p className="mb-1 px-2.5 font-semibold text-[11px] text-muted-foreground uppercase tracking-[0.08em]">
+            Manage
+          </p>
+          <NavMenu items={manageNavItems} />
         </nav>
       </AnimatedSidebarContent>
       <AnimatedSidebarFooter className="gap-1 px-3">
@@ -191,12 +199,18 @@ export function AppSidebar() {
 
 // ---------------------------------------------------------------------------
 
-/** How many agents are waiting on a person right now, shown on Home. */
+/**
+ * How many things need the person right now, on Inbox: Juno's Approve, Do and Answer items
+ * (never Updates) plus any BrowserOS help request not yet in Juno's inbox.
+ */
 function NeedsYouCount() {
-  // Same query key as Home's live view, so this adds no extra request there.
+  // Same query keys as Home and Inbox, so this adds no extra request there.
   const live = useLiveSessions({ refetchInterval: 5000 })
+  const inbox = useAllowInbox()
   const count =
-    live.data?.items.filter((session) => session.live?.helpRequest).length ?? 0
+    inbox.data?.needsYou ??
+    live.data?.items.filter((session) => session.live?.helpRequest).length ??
+    0
   useAttentionTitle(count)
   if (count === 0) return null
   return (

@@ -3,7 +3,7 @@
  * Copyright 2026 Juno contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * The job pipeline board. Columns run from "Waiting for your OK" to "Closed"; the two columns
+ * The job board, opened from a job-search errand on Home (not from the sidebar). Columns run from "Waiting for your OK" to "Closed"; the two columns
  * that need the person are first and third and carry a count, so the board answers "what do I
  * need to do?" at a glance. Shortlist decisions happen right on the card (Apply / Skip); a card
  * ready for review opens the review screen, where the job sits next to what will be sent.
@@ -11,7 +11,7 @@
 
 import { AlertTriangle, ExternalLink } from 'lucide-react'
 import { useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { Page } from '@/components/layout/Page'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/button'
@@ -35,15 +35,24 @@ export function Jobs() {
   useHandsoffLive()
   const pipeline = useJobs()
   const [showSkipped, setShowSkipped] = useState(false)
-  const jobs = Object.values(pipeline.data?.jobs ?? {})
+  // Opened from an errand on Home: that errand's jobs only.
+  const [params] = useSearchParams()
+  const errand = params.get('errand')
+  const jobs = Object.values(pipeline.data?.jobs ?? {}).filter(
+    (job) => !errand || job.errand === errand,
+  )
   const needing = jobsNeedingYou(jobs)
   const skipped = jobs.filter((job) => job.stage === 'skipped')
   const pacing = pipeline.data?.pacing
   return (
     <Page>
       <PageHeader
-        title="Jobs"
-        back={{ to: '/', label: 'Mission control' }}
+        title="Job board"
+        back={
+          errand
+            ? { to: `/errands/${encodeURIComponent(errand)}`, label: 'Errand' }
+            : { to: '/', label: 'Home' }
+        }
         lede={
           needing > 0
             ? `${needing} ${needing === 1 ? 'decision is' : 'decisions are'} yours. Everything else is moving.`
