@@ -119,6 +119,12 @@ pub async fn evaluate(handsoff: &Handsoff, request: GateRequest, wait: Duration)
     if kind == ActionKind::Read {
         return GateOutcome::Proceed;
     }
+    // A paused or removed agent (or one whose parent is), or one past today's token allowance,
+    // does no more page work.
+    handsoff.agents.seen(&request.agent).await;
+    if let Some(reason) = handsoff.agents.stopped(&request.agent).await {
+        return GateOutcome::Refuse(reason);
+    }
     // Paused, stopped and over-budget errands do no more page work.
     if let Some(reason) = handsoff.mission.spend_action(&request.session).await {
         return GateOutcome::Refuse(reason);

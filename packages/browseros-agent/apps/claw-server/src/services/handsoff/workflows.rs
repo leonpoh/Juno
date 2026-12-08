@@ -54,7 +54,6 @@ async fn person(
             })
         {
             handsoff
-                .inbox
                 .decide(
                     &item.id,
                     &ItemDecision {
@@ -428,6 +427,79 @@ async fn w11_a_submit_or_payment_is_never_remembered_from_the_card() {
     let mut again = click("s1", FORM, "Submit");
     again.call_key = "act:click:Submit:2".into();
     assert!(matches!(gate(&juno, again).await, GateOutcome::Hold { .. }));
+}
+
+#[tokio::test]
+async fn w16_tokens_are_a_budget_and_more_needs_the_person() {
+    let (_dir, juno) = juno();
+    let report = |input: u64| json!({"goal": "Research roles", "step": "Reading job posts", "tokens": {"input": input, "output": 0, "model": "claude-opus-5-5"}});
+    let first = agent(&juno, "s1", "juno_status", report(1_000)).await;
+    assert_eq!(first["state"], "working");
+    juno.agents
+        .update("Claude", |agent| agent.limits.per_day = Some(5_000))
+        .await;
+    let over = agent(&juno, "s1", "juno_status", report(4_500)).await;
+    assert_eq!(over["state"], "over_token_budget");
+    // Page work stops until the person says yes; the ask is in the Approve lane.
+    assert!(matches!(
+        gate(&juno, click("s1", FORM, "Next")).await,
+        GateOutcome::Refuse(reason) if reason.contains("token allowance")
+    ));
+    let ask = juno
+        .inbox
+        .items()
+        .await
+        .into_iter()
+        .find(|item| item.headline.starts_with("Let Claude use more tokens"))
+        .unwrap_or_else(|| panic!("an approval for more tokens"));
+    assert_eq!(ask.lane, super::allow::Lane::Approve);
+    // A second report the same day joins the same item instead of piling up asks.
+    agent(&juno, "s1", "juno_status", report(10)).await;
+    assert_eq!(
+        juno.inbox
+            .items()
+            .await
+            .iter()
+            .filter(|item| item.headline.starts_with("Let Claude"))
+            .count(),
+        1
+    );
+    person(
+        &juno,
+        "Let Claude use more tokens",
+        DecisionAction::Approve,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(
+        gate(&juno, click("s1", FORM, "Next")).await,
+        GateOutcome::Proceed
+    );
+}
+
+#[tokio::test]
+async fn w17_pausing_an_agent_on_the_agents_page_stops_its_sub_agents() {
+    let (_dir, juno) = juno();
+    let mut sub = click("s2", FORM, "Next");
+    sub.agent = "Claude/researcher".into();
+    assert_eq!(gate(&juno, sub.clone()).await, GateOutcome::Proceed);
+    juno.agents
+        .update("claude", |agent| agent.paused = true)
+        .await;
+    assert!(matches!(
+        gate(&juno, sub.clone()).await,
+        GateOutcome::Refuse(_)
+    ));
+    assert!(matches!(
+        gate(&juno, click("s1", FORM, "Next")).await,
+        GateOutcome::Refuse(_)
+    ));
+    juno.agents
+        .update("claude", |agent| agent.paused = false)
+        .await;
+    sub.call_key = "act:click:Next:2".into();
+    assert_eq!(gate(&juno, sub).await, GateOutcome::Proceed);
 }
 
 #[test]

@@ -119,7 +119,7 @@ async fn decide_one(state: &AppState, id: &str, decision: &ItemDecision) -> Opti
             .await;
         return resolved.then(|| json!({"id": id, "resolved": true}));
     }
-    let item = state.handsoff.inbox.decide(id, decision).await?;
+    let item = state.handsoff.decide(id, decision).await?;
     // A remembered permission becomes a standing rule, so it shows on the ledger.
     if item.kind == ItemKind::Permission && decision.action == DecisionAction::Approve {
         let offered = decision
@@ -563,6 +563,55 @@ pub(super) async fn allow_show(
         crate::services::handsoff::spotlight::ShowOutcome::NoTab => "no_tab",
     };
     Ok(Json(json!({"shown": shown})))
+}
+
+/// GET /api/v1/handsoff/agents: the roster (sub-agent tree, pause state, token spend and
+/// allowance today) and the latest token reports for the Spending page.
+pub(super) async fn agents(State(state): State<AppState>) -> Json<Value> {
+    let agents = &state.handsoff.agents;
+    Json(json!({
+        "agents": agents.roster().await,
+        "ledger": agents.ledger(200).await,
+    }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct AgentChange {
+    action: String,
+    #[serde(default)]
+    tokens_per_day: Option<u64>,
+}
+
+/// POST /api/v1/handsoff/agents/{name}: pause, resume, remove, restore, or set the daily token
+/// allowance (`action: "limits"`, `tokensPerDay`; null for no limit of its own).
+pub(super) async fn agent_change(
+    State(state): State<AppState>,
+    Path(name): Path<String>,
+    Json(change): Json<AgentChange>,
+) -> Result<Json<Value>, StatusCode> {
+    let action = change.action.clone();
+    let record = state
+        .handsoff
+        .agents
+        .update(&name, |agent| match action.as_str() {
+            "pause" => agent.paused = true,
+            "resume" => agent.paused = false,
+            "remove" => agent.removed = true,
+            "restore" => agent.removed = false,
+            "limits" => agent.limits.per_day = change.tokens_per_day,
+            _ => {}
+        })
+        .await
+        .ok_or(StatusCode::NOT_FOUND)?;
+    let mut audit = AuditRecord::new(
+        AuditEvent::RuleChanged,
+        format!("Agent {}: {}", record.name, change.action),
+        "person",
+    );
+    audit.agent = Some(record.name.clone());
+    state.handsoff.audit.record(&audit);
+    Ok(Json(serde_json::to_value(record).unwrap_or(Value::Null)))
 }
 
 /// The browser's default-profile view, for the Wallet screen's card list and adds.

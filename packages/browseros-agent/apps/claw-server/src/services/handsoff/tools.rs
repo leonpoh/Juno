@@ -66,7 +66,13 @@ pub fn tools() -> Vec<Tool> {
                     "blocker": {"type": "object", "properties": {
                         "kind": {"type": "string"}, "site": {"type": "string"}, "whatIsWaiting": {"type": "string"}
                     }, "required": ["kind"]},
-                    "nextAsk": {"type": "string"}
+                    "nextAsk": {"type": "string"},
+                    "tokens": {"type": "object", "description": "Model tokens you used since your last report, so the person sees spend and limits apply. Set metered false on a flat subscription.", "properties": {
+                        "input": {"type": "integer", "minimum": 0},
+                        "output": {"type": "integer", "minimum": 0},
+                        "model": {"type": "string"},
+                        "metered": {"type": "boolean"}
+                    }}
                 },
                 "required": ["goal", "step"]
             })),
@@ -214,6 +220,7 @@ pub async fn call(
     args: &Value,
     browser: Option<&browseros_core::BrowserView>,
 ) -> CallToolResult {
+    handsoff.agents.seen(agent).await;
     match name {
         STATUS_TOOL => status(handsoff, session, agent, args).await,
         ASK_TOOL => ask(handsoff, session, agent, args).await,
@@ -290,10 +297,22 @@ async fn status(handsoff: &Handsoff, session: &str, agent: &str, args: &Value) -
         "working"
     };
     let now = now_ms();
+    let tokens = match args.get("tokens") {
+        Some(tokens) => Some(report_tokens(handsoff, session, agent, &errand.id, tokens).await),
+        None => None,
+    };
+    let state = match (&tokens, state) {
+        (Some(standing), "working") if standing.over => "over_token_budget",
+        (_, state) => state,
+    };
     text(
         json!({
             "errand": errand.id,
             "state": state,
+            "tokens": tokens.as_ref().map(|standing| json!({
+                "usedToday": standing.used_today,
+                "allowanceToday": standing.allowance,
+            })),
             "redirect": redirect,
             "budget": {
                 "actionsLeft": errand.budget.max_actions.saturating_sub(errand.actions_used),
@@ -303,11 +322,73 @@ async fn status(handsoff: &Handsoff, session: &str, agent: &str, args: &Value) -
         match (state, &redirect) {
             ("stopped", _) => "The person stopped this errand: stop page work and summarise.",
             ("paused", _) => "The person paused this errand: stop page work and check back later.",
+            ("over_token_budget", _) => {
+                "Today's token allowance is used up. Juno asked the person for more in the Allow inbox; stop page work and check back later."
+            }
             (_, Some(_)) => "The person redirected this errand: follow the redirect.",
             _ => "Noted.",
         },
     )
 }
+
+/// Adds a usage report to the token ledger. Over the day's allowance, an Approve item asks the
+/// person for one more allowance (one item per agent per day, however many reports arrive).
+async fn report_tokens(
+    handsoff: &Handsoff,
+    session: &str,
+    agent: &str,
+    errand: &str,
+    tokens: &Value,
+) -> super::agents::TokenStanding {
+    let count = |key: &str| tokens.get(key).and_then(Value::as_u64).unwrap_or(0);
+    let standing = handsoff
+        .agents
+        .record_tokens(super::agents::TokenUse {
+            at_ms: now_ms(),
+            agent: agent.to_string(),
+            errand: Some(errand.to_string()),
+            input: count("input"),
+            output: count("output"),
+            model: str_arg(tokens, "model"),
+            metered: tokens
+                .get("metered")
+                .and_then(Value::as_bool)
+                .unwrap_or(true),
+        })
+        .await;
+    if standing.over {
+        let allowance = standing.allowance.unwrap_or_default();
+        handsoff
+            .inbox
+            .open(OpenItem {
+                kind: Some(ItemKind::Approve),
+                fingerprint: format!(
+                    "{TOKENS_PREFIX}{}:{}",
+                    agent.to_ascii_lowercase(),
+                    super::agents::day_of(now_ms())
+                ),
+                headline: format!("Let {agent} use more tokens today?"),
+                detail: Some(format!(
+                    "It has used {} of today's {} tokens. Approving adds one more day's allowance for today only.",
+                    standing.used_today, allowance
+                )),
+                values: vec![LabelledValue {
+                    label: "Used today".into(),
+                    value: standing.used_today.to_string(),
+                }],
+                errand: Some(errand.to_string()),
+                agent: agent.to_string(),
+                session: session.to_string(),
+                remember_options: vec![Remember::Once],
+                ..OpenItem::default()
+            })
+            .await;
+    }
+    standing
+}
+
+/// Fingerprint prefix of "more tokens" approvals; approving one grants the allowance.
+pub const TOKENS_PREFIX: &str = "tokens:";
 
 fn kind_of(value: &str) -> ItemKind {
     match value {

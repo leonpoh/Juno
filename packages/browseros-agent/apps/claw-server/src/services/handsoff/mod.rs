@@ -17,6 +17,9 @@
 //!               lets the gate pass that job's Submit for the same session.
 //!  juno_pay ─► Payments (payments.enc, sealed): limits, payment card, browser fills the saved card,
 //!              the gate lets the shop's pay button through once; payment_cards add/typed fill refused.
+//!  every call ─► Agents (agents.json, tokens.json): roster and sub-agent tree; a paused agent, or
+//!                one past today's token allowance, is refused by the gate until the person acts.
+//!  inbox items carry the exact control (ItemTarget) ─► spotlight ("Show me" in the live tab).
 //! ```
 //!
 //! Scripts (`run`) reach the same gate through `ScriptInnerCallHook::gate_primitive`, so there is
@@ -28,6 +31,7 @@
 
 pub mod accounts;
 mod accounts_tool;
+pub mod agents;
 pub mod allow;
 pub mod audit;
 #[allow(clippy::too_many_arguments)]
@@ -50,6 +54,7 @@ pub mod tools;
 mod workflows;
 
 use accounts::Accounts;
+use agents::Agents;
 use allow::AllowInbox;
 use audit::ConsentAudit;
 use jobs::Jobs;
@@ -81,6 +86,7 @@ pub struct Handsoff {
     pub recipes: Recipes,
     pub jobs: Jobs,
     pub payments: Payments,
+    pub agents: Agents,
     fills: Mutex<HashMap<u32, PageFills>>,
 }
 
@@ -102,6 +108,7 @@ impl Handsoff {
             recipes: Recipes::open(store.clone()),
             jobs: Jobs::open(store.clone()),
             payments: Payments::open(store.clone()),
+            agents: Agents::open(store.clone()),
             store,
             fills: Mutex::new(HashMap::new()),
         }
@@ -114,6 +121,26 @@ impl Handsoff {
             .errand_of_session(session)
             .await
             .map(|errand| errand.id)
+    }
+
+    /// The person's decision on an inbox item, with the follow-ups that belong to the decision
+    /// itself: an approved "more tokens today" grants the allowance, so the agent resumes.
+    pub async fn decide(
+        &self,
+        id: &str,
+        decision: &allow::ItemDecision,
+    ) -> Option<allow::AllowItem> {
+        let item = self.inbox.decide(id, decision).await?;
+        if item.kind == allow::ItemKind::Approve
+            && decision.action == allow::DecisionAction::Approve
+            && item.fingerprint.starts_with(tools::TOKENS_PREFIX)
+        {
+            for agent in &item.agents {
+                self.agents.grant_more(agent).await;
+            }
+            self.inbox.consume(&item.id).await;
+        }
+        Some(item)
     }
 
     /// Saves an answer the person gave in the Allow inbox, so the question is never asked again.
