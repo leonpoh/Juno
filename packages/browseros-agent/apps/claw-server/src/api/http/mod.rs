@@ -92,6 +92,12 @@ pub fn router(state: AppState) -> Router<AppState> {
         )
         .route("/api/v1/handsoff/audit", get(handsoff::audit))
         .route("/api/v1/handsoff/accounts", get(handsoff::accounts))
+        .route("/api/v1/handsoff/jobs", get(handsoff::jobs))
+        .route(
+            "/api/v1/handsoff/jobs/pacing",
+            axum::routing::put(handsoff::put_job_pacing),
+        )
+        .route("/api/v1/handsoff/jobs/{key}", post(handsoff::job_action))
         .route(
             "/api/v1/handsoff/accounts/settings",
             axum::routing::put(handsoff::put_account_settings),

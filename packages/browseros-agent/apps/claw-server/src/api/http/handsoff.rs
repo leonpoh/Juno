@@ -427,3 +427,107 @@ pub(super) async fn account_change(
     state.handsoff.audit.record(&record);
     Ok(Json(serde_json::to_value(account).unwrap_or(Value::Null)))
 }
+
+/// GET /api/v1/handsoff/jobs: the pipeline, after applying any decisions made in the inbox.
+pub(super) async fn jobs(State(state): State<AppState>) -> Json<Value> {
+    crate::services::handsoff::jobs_tool::settle(&state.handsoff).await;
+    Json(serde_json::to_value(state.handsoff.jobs.pipeline().await).unwrap_or(Value::Null))
+}
+
+/// PUT /api/v1/handsoff/jobs/pacing
+pub(super) async fn put_job_pacing(
+    State(state): State<AppState>,
+    Json(pacing): Json<crate::services::handsoff::jobs::Pacing>,
+) -> Json<Value> {
+    state.handsoff.jobs.set_pacing(pacing).await;
+    Json(json!({"saved": true}))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct JobAction {
+    /// shortlist, skip, approve (the review card), request_changes, interview, closed.
+    action: String,
+    #[serde(default)]
+    note: Option<String>,
+}
+
+/// POST /api/v1/handsoff/jobs/{key}: the person's decision on one job from the Jobs screen.
+/// Shortlist and review decisions go through the job's Allow item when it has one, so a waiting
+/// agent wakes exactly as if the person had used the inbox.
+pub(super) async fn job_action(
+    State(state): State<AppState>,
+    Path(key): Path<String>,
+    Json(body): Json<JobAction>,
+) -> Result<Json<Value>, StatusCode> {
+    use crate::services::handsoff::jobs::Stage;
+    let handsoff = &state.handsoff;
+    let job = handsoff.jobs.get(&key).await.ok_or(StatusCode::NOT_FOUND)?;
+    let note = body.note.clone().filter(|note| !note.trim().is_empty());
+    let (stage, label) = match (body.action.as_str(), job.stage) {
+        ("shortlist", Stage::Proposed | Stage::Skipped) => (
+            Stage::Shortlisted,
+            "You approved it for the shortlist".to_string(),
+        ),
+        ("skip", _) => (Stage::Skipped, "You skipped it".to_string()),
+        ("approve", Stage::ReadyForReview) => {
+            (Stage::Approved, "You approved the application".to_string())
+        }
+        ("request_changes", Stage::ReadyForReview | Stage::Approved) => (
+            Stage::Drafting,
+            note.as_ref().map_or_else(
+                || "You asked for changes".to_string(),
+                |note| format!("You asked for changes: {note}"),
+            ),
+        ),
+        ("interview", _) => (
+            Stage::Interview,
+            note.clone().unwrap_or_else(|| "Interview".into()),
+        ),
+        ("closed", _) => (
+            Stage::Closed,
+            note.clone().unwrap_or_else(|| "Closed".into()),
+        ),
+        _ => return Err(StatusCode::CONFLICT),
+    };
+    let item = job.item.clone();
+    // A review card decided here also decides its inbox item, waking the agent.
+    if let Some(item) = &item
+        && job.stage == Stage::ReadyForReview
+        && matches!(body.action.as_str(), "approve" | "request_changes")
+    {
+        let decision = ItemDecision {
+            action: if body.action == "approve" {
+                DecisionAction::Approve
+            } else {
+                DecisionAction::Decline
+            },
+            remember: None,
+            answer: note.clone(),
+        };
+        handsoff.inbox.decide(item, &decision).await;
+    }
+    let moved = handsoff.jobs.move_to(&key, stage, label.clone()).await;
+    handsoff.jobs.update(&key, |job| job.item = None).await;
+    // A shortlist item covering several jobs is done once the person has decided them all.
+    if let Some(item) = &item
+        && job.stage == Stage::Proposed
+        && handsoff.jobs.by_item(item).await.is_empty()
+    {
+        let done = ItemDecision {
+            action: DecisionAction::Done,
+            remember: None,
+            answer: None,
+        };
+        handsoff.inbox.decide(item, &done).await;
+    }
+    let mut record = AuditRecord::new(
+        AuditEvent::ItemDecided,
+        format!("{label} ({} · {})", job.company, job.title),
+        "person",
+    );
+    record.site = Some(job.site.clone());
+    record.item = item;
+    handsoff.audit.record(&record);
+    Ok(Json(serde_json::to_value(moved).unwrap_or(Value::Null)))
+}

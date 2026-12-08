@@ -182,7 +182,7 @@ pub struct ProfileStore {
     vault: Mutex<Vault>,
 }
 
-fn load_or_create_key(store: &JsonStore) -> anyhow::Result<LessSafeKey> {
+pub(super) fn load_or_create_key(store: &JsonStore) -> anyhow::Result<LessSafeKey> {
     let bytes = match store.load_bytes(KEY_FILE)? {
         Some(bytes) if bytes.len() == 32 => bytes,
         _ => {
@@ -206,7 +206,7 @@ fn load_or_create_key(store: &JsonStore) -> anyhow::Result<LessSafeKey> {
     Ok(LessSafeKey::new(key))
 }
 
-fn seal(key: &LessSafeKey, plain: &[u8]) -> anyhow::Result<Vec<u8>> {
+pub(super) fn seal(key: &LessSafeKey, plain: &[u8]) -> anyhow::Result<Vec<u8>> {
     let mut nonce = [0u8; NONCE_LEN];
     SystemRandom::new()
         .fill(&mut nonce)
@@ -219,15 +219,15 @@ fn seal(key: &LessSafeKey, plain: &[u8]) -> anyhow::Result<Vec<u8>> {
     Ok(out)
 }
 
-fn open(key: &LessSafeKey, sealed: &[u8]) -> anyhow::Result<Vec<u8>> {
-    anyhow::ensure!(sealed.len() > NONCE_LEN, "profile file is too short");
+pub(super) fn open(key: &LessSafeKey, sealed: &[u8]) -> anyhow::Result<Vec<u8>> {
+    anyhow::ensure!(sealed.len() > NONCE_LEN, "sealed file is too short");
     let (nonce, rest) = sealed.split_at(NONCE_LEN);
     let nonce =
         Nonce::try_assume_unique_for_key(nonce).map_err(|_| anyhow::anyhow!("bad nonce"))?;
     let mut data = rest.to_vec();
     let plain = key
         .open_in_place(nonce, Aad::empty(), &mut data)
-        .map_err(|_| anyhow::anyhow!("profile could not be decrypted"))?;
+        .map_err(|_| anyhow::anyhow!("sealed file could not be decrypted"))?;
     Ok(plain.to_vec())
 }
 

@@ -241,3 +241,74 @@ export interface AccountRegistry {
   accounts: Account[]
   settings: AccountSettings
 }
+
+export type JobStage =
+  | 'proposed'
+  | 'shortlisted'
+  | 'skipped'
+  | 'drafting'
+  | 'ready_for_review'
+  | 'approved'
+  | 'submitted'
+  | 'interview'
+  | 'closed'
+
+export type AnswerSource = 'profile' | 'answer_bank' | 'drafted'
+
+export interface DraftAnswer {
+  question: string
+  answer: string
+  source: AnswerSource
+}
+
+export interface JobDraft {
+  cv: string
+  cvFile?: string
+  coverNote?: string
+  answers: DraftAnswer[]
+  updatedMs: number
+}
+
+export interface PipelineJob {
+  key: string
+  company: string
+  title: string
+  location: string
+  url: string
+  site: string
+  source: string
+  description: string
+  fit: number
+  reasons: string[]
+  concerns: string[]
+  flags: string[]
+  aggregator: boolean
+  salary?: string
+  stage: JobStage
+  agent: string
+  createdMs: number
+  updatedMs: number
+  draft?: JobDraft
+  submitted?: {
+    atMs: number
+    confirmation?: string
+    url?: string
+    draft: JobDraft
+    pageValues: LabelledValue[]
+  }
+  history: { atMs: number; note: string }[]
+  item?: string
+}
+
+export interface Pipeline {
+  jobs: Record<string, PipelineJob>
+  pacing: { perDay: number; perEmployer: number }
+}
+
+export type JobAction =
+  | 'shortlist'
+  | 'skip'
+  | 'approve'
+  | 'request_changes'
+  | 'interview'
+  | 'closed'

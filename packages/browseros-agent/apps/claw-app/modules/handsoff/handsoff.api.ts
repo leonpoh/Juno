@@ -21,7 +21,9 @@ import type {
   AllowInbox,
   AuditRecord,
   ItemDecision,
+  JobAction,
   Mission,
+  Pipeline,
   Rule,
   RuleKind,
   Vault,
@@ -197,5 +199,32 @@ export function useSaveAccountSettings() {
       method: 'PUT',
       body: JSON.stringify(settings),
     }),
+  )
+}
+
+export function useJobs() {
+  return useQuery({
+    queryKey: [...KEY, 'jobs'],
+    queryFn: () => call<Pipeline>('/jobs'),
+    refetchInterval: 5000,
+  })
+}
+
+/** The person's decision on one job: shortlist or skip it, approve its review card or ask for changes. */
+export function useJobAction() {
+  return useHandsoffMutation(
+    ({
+      jobKey,
+      action,
+      note,
+    }: {
+      jobKey: string
+      action: JobAction
+      note?: string
+    }) =>
+      call(`/jobs/${encodeURIComponent(jobKey)}`, {
+        method: 'POST',
+        body: JSON.stringify({ action, note }),
+      }),
   )
 }

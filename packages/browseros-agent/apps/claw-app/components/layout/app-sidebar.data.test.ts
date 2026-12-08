@@ -13,6 +13,7 @@ describe('primaryNavItems', () => {
     expect(primaryNavItems.map((item) => item.name)).toEqual([
       'Mission control',
       'Allow inbox',
+      'Jobs',
       'Live tabs',
       'Permissions',
       'Profile',

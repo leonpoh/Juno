@@ -15,6 +15,8 @@ import type {
   ErrandCard,
   ErrandStatus,
   ItemKind,
+  JobStage,
+  PipelineJob,
   Rule,
   Scope,
 } from './handsoff.types'
@@ -158,4 +160,51 @@ export function signupsLeftToday(
       account.status !== 'abandoned' && now - account.createdMs < day,
   ).length
   return Math.max(0, perDay - today)
+}
+
+/** The pipeline board's columns, left to right. Skipped jobs are hidden behind a toggle. */
+export const BOARD_COLUMNS: { title: string; stages: JobStage[] }[] = [
+  { title: 'Waiting for your OK', stages: ['proposed'] },
+  { title: 'Shortlisted', stages: ['shortlisted', 'drafting'] },
+  { title: 'Ready for your review', stages: ['ready_for_review'] },
+  { title: 'Submitted', stages: ['approved', 'submitted'] },
+  { title: 'Interview', stages: ['interview'] },
+  { title: 'Closed', stages: ['closed'] },
+]
+
+export const JOB_STAGE_LABEL: Record<JobStage, string> = {
+  proposed: 'Waiting for your OK',
+  shortlisted: 'Shortlisted',
+  skipped: 'Skipped',
+  drafting: 'Being drafted',
+  ready_for_review: 'Ready for your review',
+  approved: 'Approved, sending',
+  submitted: 'Submitted',
+  interview: 'Interview',
+  closed: 'Closed',
+}
+
+/** Jobs in a board column, best fit first. */
+export function columnJobs(
+  jobs: PipelineJob[],
+  stages: JobStage[],
+): PipelineJob[] {
+  return jobs
+    .filter((job) => stages.includes(job.stage))
+    .sort((a, b) => b.fit - a.fit || b.updatedMs - a.updatedMs)
+}
+
+/** How many decisions on the board are the person's to make. */
+export function jobsNeedingYou(jobs: PipelineJob[]): number {
+  return jobs.filter(
+    (job) => job.stage === 'proposed' || job.stage === 'ready_for_review',
+  ).length
+}
+
+export function fitTone(fit: number): string {
+  if (fit >= 75)
+    return 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100'
+  if (fit >= 50)
+    return 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100'
+  return 'bg-muted text-muted-foreground'
 }

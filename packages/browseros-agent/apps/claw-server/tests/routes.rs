@@ -555,6 +555,7 @@ async fn mcp_initialize_list_guard_audit_and_delete() -> anyhow::Result<()> {
         "juno_done",
         "juno_profile",
         "juno_accounts",
+        "juno_jobs",
         "juno_page_tools",
         "juno_use_tool",
     ];

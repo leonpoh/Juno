@@ -7,16 +7,19 @@
 import { describe, expect, it } from 'bun:test'
 import {
   ago,
+  BOARD_COLUMNS,
   batchLabel,
   budgetLeft,
+  columnJobs,
   errandProgress,
   isCalmHeadline,
+  jobsNeedingYou,
   scopeLabel,
   signupsLeftToday,
   sortAccounts,
   sortRules,
 } from './handsoff.helpers'
-import type { Account, ErrandCard, Rule } from './handsoff.types'
+import type { Account, ErrandCard, PipelineJob, Rule } from './handsoff.types'
 
 function card(partial: Partial<ErrandCard>): ErrandCard {
   return {
@@ -149,5 +152,53 @@ describe('accounts', () => {
     ]
     expect(signupsLeftToday(accounts, 10, now)).toBe(9)
     expect(signupsLeftToday(accounts, 1, now)).toBe(0)
+  })
+})
+
+describe('job board', () => {
+  const job = (partial: Partial<PipelineJob>): PipelineJob => ({
+    key: 'k',
+    company: 'Acme',
+    title: 'PM',
+    location: '',
+    url: '',
+    site: '',
+    source: '',
+    description: '',
+    fit: 50,
+    reasons: [],
+    concerns: [],
+    flags: [],
+    aggregator: false,
+    stage: 'proposed',
+    agent: 'Claude',
+    createdMs: 0,
+    updatedMs: 0,
+    history: [],
+    ...partial,
+  })
+
+  it('puts each stage in one column, best fit first', () => {
+    const jobs = [
+      job({ key: 'a', fit: 40, stage: 'shortlisted' }),
+      job({ key: 'b', fit: 90, stage: 'drafting' }),
+      job({ key: 'c', stage: 'skipped' }),
+    ]
+    const shortlisted = BOARD_COLUMNS.find((c) => c.title === 'Shortlisted')
+    expect(
+      columnJobs(jobs, shortlisted?.stages ?? []).map((j) => j.key),
+    ).toEqual(['b', 'a'])
+    const all = BOARD_COLUMNS.flatMap((c) => columnJobs(jobs, c.stages))
+    expect(all).toHaveLength(2)
+  })
+
+  it('counts only the decisions that are the person’s', () => {
+    expect(
+      jobsNeedingYou([
+        job({ stage: 'proposed' }),
+        job({ stage: 'ready_for_review' }),
+        job({ stage: 'submitted' }),
+      ]),
+    ).toBe(2)
   })
 })

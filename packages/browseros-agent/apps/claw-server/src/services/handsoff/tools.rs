@@ -22,6 +22,7 @@ pub const CLAIM_TOOL: &str = "juno_claim";
 pub const DONE_TOOL: &str = "juno_done";
 pub const PROFILE_TOOL: &str = "juno_profile";
 pub use super::accounts_tool::ACCOUNTS_TOOL;
+pub use super::jobs_tool::JOBS_TOOL;
 pub use super::page_tools_tool::{PAGE_TOOLS_TOOL, USE_TOOL_TOOL};
 
 const ASK_WAIT: Duration = Duration::from_secs(20);
@@ -141,6 +142,7 @@ pub fn tools() -> Vec<Tool> {
                 .idempotent(true),
         ),
         super::accounts_tool::definition(),
+        super::jobs_tool::definition(),
     ]
     .into_iter()
     .chain(super::page_tools_tool::definitions())
@@ -157,6 +159,7 @@ pub fn is_tool(name: &str) -> bool {
             | DONE_TOOL
             | PROFILE_TOOL
             | ACCOUNTS_TOOL
+            | JOBS_TOOL
             | PAGE_TOOLS_TOOL
             | USE_TOOL_TOOL
     )
@@ -212,6 +215,7 @@ pub async fn call(
         DONE_TOOL => done(handsoff, session, args).await,
         PROFILE_TOOL => profile(handsoff, session, agent, args).await,
         ACCOUNTS_TOOL => super::accounts_tool::call(handsoff, session, agent, args, browser).await,
+        JOBS_TOOL => super::jobs_tool::call(handsoff, session, agent, args).await,
         PAGE_TOOLS_TOOL | USE_TOOL_TOOL => {
             super::page_tools_tool::call(handsoff, session, agent, name, args, browser).await
         }
@@ -699,7 +703,11 @@ mod tests {
             assert!(is_tool(&tool.name));
             let result = call(&handsoff, "s1", "Claude", &tool.name, &json!({}), None).await;
             let text = format!("{:?}", result.content);
-            assert!(!text.contains("Unknown Juno tool"), "{} is not routed", tool.name);
+            assert!(
+                !text.contains("Unknown Juno tool"),
+                "{} is not routed",
+                tool.name
+            );
         }
         Ok(())
     }

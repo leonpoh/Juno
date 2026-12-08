@@ -169,6 +169,20 @@ pub async fn evaluate(handsoff: &Handsoff, request: GateRequest, wait: Duration)
                 handsoff.audit.record(&approved);
                 return GateOutcome::Proceed;
             }
+            // Likewise the person already approved this application on its review card
+            // (juno_jobs draft), so its Submit passes once for that session and site.
+            if kind == ActionKind::Submit
+                && let Some(site) = &site
+                && let Some(job) = handsoff
+                    .jobs
+                    .submit_approved(&request.session, site, now_ms())
+                    .await
+            {
+                let mut approved = record(AuditEvent::Approved, "person", None, None);
+                approved.rule = Some(format!("Review card for {job}"));
+                handsoff.audit.record(&approved);
+                return GateOutcome::Proceed;
+            }
             let fingerprint = fingerprint(&request);
             if let Some(outcome) = settle(
                 handsoff,

@@ -7,6 +7,7 @@
 import type { Plan } from '@browseros/claw-api'
 import {
   Bookmark,
+  BriefcaseBusiness,
   History,
   House,
   Inbox,
@@ -32,6 +33,7 @@ export interface NavItem {
 export const primaryNavItems: NavItem[] = [
   { name: 'Mission control', to: '/', icon: House },
   { name: 'Allow inbox', to: '/allow', icon: Inbox },
+  { name: 'Jobs', to: '/jobs', icon: BriefcaseBusiness },
   { name: 'Live tabs', to: '/cockpit', icon: MonitorPlay },
   { name: 'Permissions', to: '/permissions', icon: ShieldCheck },
   { name: 'Profile', to: '/profile', icon: UserRound },

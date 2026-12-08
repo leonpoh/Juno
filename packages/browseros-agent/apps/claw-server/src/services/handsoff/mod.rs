@@ -13,6 +13,8 @@
 //!
 //!  juno_accounts ─► Accounts (accounts.json): caps + alias + sign-up card; an approved sign-up
 //!                   lets the gate pass that site's "Create account" for the same session.
+//!  juno_jobs ─► Jobs (jobs.enc, sealed): shortlist card, review card; an approved review card
+//!               lets the gate pass that job's Submit for the same session.
 //! ```
 //!
 //! Scripts (`run`) reach the same gate through `ScriptInnerCallHook::gate_primitive`, so there is
@@ -30,6 +32,8 @@ pub mod audit;
 pub mod checks;
 pub mod classify;
 pub mod gate;
+pub mod jobs;
+pub mod jobs_tool;
 pub mod mission;
 pub mod page_tools;
 mod page_tools_tool;
@@ -41,6 +45,7 @@ pub mod tools;
 use accounts::Accounts;
 use allow::AllowInbox;
 use audit::ConsentAudit;
+use jobs::Jobs;
 use mission::Mission;
 use page_tools::Recipes;
 use profile::ProfileStore;
@@ -66,6 +71,7 @@ pub struct Handsoff {
     pub profile: ProfileStore,
     pub accounts: Accounts,
     pub recipes: Recipes,
+    pub jobs: Jobs,
     fills: Mutex<HashMap<u32, PageFills>>,
 }
 
@@ -85,6 +91,7 @@ impl Handsoff {
             profile: ProfileStore::open(store.clone()),
             accounts: Accounts::open(store.clone()),
             recipes: Recipes::open(store.clone()),
+            jobs: Jobs::open(store.clone()),
             store,
             fills: Mutex::new(HashMap::new()),
         }

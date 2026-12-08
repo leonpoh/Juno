@@ -8,6 +8,8 @@ import { Audit } from '@/screens/audit/Audit'
 import { Cockpit } from '@/screens/cockpit/Cockpit'
 import { Accounts } from '@/screens/handsoff/Accounts'
 import { AllowInbox } from '@/screens/handsoff/AllowInbox'
+import { JobReview } from '@/screens/handsoff/JobReview'
+import { Jobs } from '@/screens/handsoff/Jobs'
 import { MissionControl } from '@/screens/handsoff/MissionControl'
 import { Permissions } from '@/screens/handsoff/Permissions'
 import { Profile } from '@/screens/handsoff/Profile'
@@ -31,6 +33,8 @@ export function App() {
           <Route path="/allow" element={<AllowInbox />} />
           <Route path="/permissions" element={<Permissions />} />
           <Route path="/accounts" element={<Accounts />} />
+          <Route path="/jobs" element={<Jobs />} />
+          <Route path="/jobs/:jobKey" element={<JobReview />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/mcp" element={<Mcp />} />
           <Route
