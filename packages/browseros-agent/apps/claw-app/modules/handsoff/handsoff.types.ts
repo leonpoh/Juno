@@ -421,3 +421,15 @@ export interface NewCard {
   expiryYear: number
   name?: string
 }
+
+/** A setting an agent asked to change and the person approved; `undone` once reverted. */
+export interface SettingChange {
+  id: string
+  atMs: number
+  agent: string
+  setting: string
+  from: string
+  to: string
+  why?: string
+  undone: boolean
+}

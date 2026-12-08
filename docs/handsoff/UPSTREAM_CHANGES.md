@@ -33,3 +33,5 @@ New files of our own (`handsoff_*`, `handsoff-*`) don't need listing.
 | 2026-12-08 | `apps/claw-server/src/api/mcp/dispatch.rs`, `api/mcp/effects/mod.rs` | Adds the `handsoff-files` effect (downloads to the shelf) after `handsoff-untrusted`, and lists it in the pipeline test | Files |
 | 2026-12-08 | `apps/claw-server/src/api/http/mod.rs` | `/api/v1/handsoff/files` and `/api/v1/handsoff/files/{id}` routes | Files |
 | 2026-12-08 | `apps/claw-server/tests/routes.rs`, `tests/fixtures/free_path/*.txt` | Expect `juno_files` in the tool list | Files |
+| 2026-12-08 | `apps/claw-server/src/api/http/mod.rs` | `/api/v1/handsoff/*` restricted to Juno's app origin (like the plan routes); `/settings/changes` and `/settings/{id}/undo` routes | Agents can't approve or change settings through a web page |
+| 2026-12-08 | `apps/claw-server/tests/routes.rs`, `tests/fixtures/free_path/*.txt` | Expect `juno_settings`; new test that web pages get 403 from Juno's API | Settings with approval |

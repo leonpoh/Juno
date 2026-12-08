@@ -118,6 +118,18 @@ fn describe(request: &GateRequest, kind: ActionKind, site: &str) -> String {
 /// Decides one call. Pure with respect to the browser: everything it needs is in `request`.
 pub async fn evaluate(handsoff: &Handsoff, request: GateRequest, wait: Duration) -> GateOutcome {
     let kind = classify(&request.input);
+    // Juno's own pages (where approvals are given), extension pages and the browser's internal
+    // pages are the person's alone: an agent acting there could approve its own requests or
+    // change settings without asking. Checked before anything else, reads included.
+    if [request.url.as_deref(), request.target_url.as_deref()]
+        .into_iter()
+        .flatten()
+        .any(super::settings::protected_page)
+    {
+        return GateOutcome::Refuse(
+            "Not allowed: that's one of Juno's pages or the browser's own settings, which only the person uses. To change a setting, ask with juno_settings request; to get the person's OK for something, use juno_ask.".into(),
+        );
+    }
     if kind == ActionKind::Read {
         return GateOutcome::Proceed;
     }

@@ -26,6 +26,9 @@
 //!                     approval lets the mail site's Send through once, for exactly that text.
 //!  juno_files / download / upload ─► files::Files (files.json + files/): agents upload only the
 //!                     person's CVs and documents written for them; the card previews the file.
+//!  juno_settings ─► settings: any setting (rules, limits, allowances, site permissions) changes
+//!                     only from the person's Approve card, logged with its undo. Agents are refused
+//!                     on Juno's, extension and browser-internal pages (settings::protected_page).
 //!  inbox items carry the exact control (ItemTarget) ─► spotlight ("Show me" in the live tab).
 //! ```
 //!
@@ -58,6 +61,8 @@ mod pay_tool;
 pub mod payments;
 pub mod profile;
 pub mod rules;
+pub mod settings;
+mod settings_tool;
 pub mod spotlight;
 pub mod store;
 pub mod tools;
@@ -103,6 +108,7 @@ pub struct Handsoff {
     pub untrusted: Untrusted,
     pub mail: mail::Mail,
     pub files: files::Files,
+    pub settings: settings::Settings,
     fills: Mutex<HashMap<u32, PageFills>>,
 }
 
@@ -128,6 +134,7 @@ impl Handsoff {
             untrusted: Untrusted::default(),
             mail: mail::Mail::default(),
             files: files::Files::open(store.clone()),
+            settings: settings::Settings::open(store.clone()),
             store,
             fills: Mutex::new(HashMap::new()),
         }

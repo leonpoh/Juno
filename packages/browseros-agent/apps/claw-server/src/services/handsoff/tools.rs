@@ -27,6 +27,7 @@ pub use super::jobs_tool::JOBS_TOOL;
 pub use super::mail_tool::{CODE_TOOL, MAIL_TOOL};
 pub use super::page_tools_tool::{PAGE_TOOLS_TOOL, USE_TOOL_TOOL};
 pub use super::pay_tool::PAY_TOOL;
+pub use super::settings_tool::SETTINGS_TOOL;
 
 const ASK_WAIT: Duration = Duration::from_secs(20);
 
@@ -158,6 +159,7 @@ pub fn tools() -> Vec<Tool> {
     .chain(super::page_tools_tool::definitions())
     .chain(super::mail_tool::definitions())
     .chain(std::iter::once(super::files_tool::definition()))
+    .chain(std::iter::once(super::settings_tool::definition()))
     .collect()
 }
 
@@ -178,6 +180,7 @@ pub fn is_tool(name: &str) -> bool {
             | CODE_TOOL
             | MAIL_TOOL
             | FILES_TOOL
+            | SETTINGS_TOOL
     )
 }
 
@@ -186,7 +189,7 @@ pub fn is_tool(name: &str) -> bool {
 pub fn needs_browser(name: &str) -> bool {
     matches!(
         name,
-        ACCOUNTS_TOOL | PAY_TOOL | PAGE_TOOLS_TOOL | USE_TOOL_TOOL | CODE_TOOL
+        ACCOUNTS_TOOL | PAY_TOOL | PAGE_TOOLS_TOOL | USE_TOOL_TOOL | CODE_TOOL | SETTINGS_TOOL
     )
 }
 
@@ -241,6 +244,7 @@ pub async fn call(
             super::page_tools_tool::call(handsoff, session, agent, name, args, browser).await
         }
         FILES_TOOL => super::files_tool::call(handsoff, session, agent, args).await,
+        SETTINGS_TOOL => super::settings_tool::call(handsoff, session, agent, args, browser).await,
         CODE_TOOL | MAIL_TOOL => {
             super::mail_tool::call(handsoff, session, agent, name, args, browser).await
         }

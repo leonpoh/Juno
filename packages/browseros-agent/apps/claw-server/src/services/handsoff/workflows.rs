@@ -809,3 +809,104 @@ async fn w20_a_tailored_cover_letter_is_previewed_before_upload_and_nothing_else
             .is_err_and(|reason| reason.contains("tax-return-2025.pdf"))
     );
 }
+
+#[tokio::test]
+async fn w21_an_agent_changes_a_setting_only_with_the_persons_ok_and_it_can_be_undone() {
+    use super::settings;
+    let (_dir, juno) = juno();
+    const BOARD: &str = "https://boards.greenhouse.io/acme/jobs/1";
+
+    // The agent can't reach the place approvals are given, or the browser's settings.
+    let mut on_juno = click(
+        "s1",
+        "chrome-extension://pjimfkbpehlcllblajnpfamdfjhhlgkc/newtab.html#/inbox",
+        "Approve",
+    );
+    on_juno.call_key = "act:click:Approve:juno".into();
+    assert!(matches!(gate(&juno, on_juno).await, GateOutcome::Refuse(_)));
+    let mut to_settings = click("s1", BOARD, "Next");
+    to_settings.input.tool = "navigate".into();
+    to_settings.input.act_kind = None;
+    to_settings.input.target = None;
+    to_settings.target_url = Some("chrome://settings/passwords".into());
+    assert!(matches!(
+        gate(&juno, to_settings).await,
+        GateOutcome::Refuse(_)
+    ));
+
+    // Submits on Greenhouse ask first today.
+    let submit = || {
+        let mut submit = click("s1", BOARD, "Submit application");
+        submit.call_key = format!("act:click:Submit:{}", ulid::Ulid::new());
+        submit
+    };
+    assert!(matches!(
+        gate(&juno, submit()).await,
+        GateOutcome::Hold { .. }
+    ));
+
+    // 1. The agent asks; the person sees now and after, and approves once.
+    let ask = json!({"action": "request", "why": "Applying to 6 Greenhouse roles today",
+        "change": {"setting": "rule", "kind": "submit", "effect": "allow", "scope": {"type": "site", "site": "greenhouse.io"}}});
+    let card = async {
+        for _ in 0..1000 {
+            if let Some(card) = juno.inbox.items().await.into_iter().find(|item| {
+                item.state == ItemState::Pending && item.headline.starts_with("Change a rule")
+            }) {
+                person(
+                    &juno,
+                    "Change a rule",
+                    DecisionAction::Approve,
+                    Some(Remember::Site),
+                    None,
+                )
+                .await;
+                return card;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("no settings card");
+    };
+    let (changed, card) = tokio::join!(agent(&juno, "s1", tools::SETTINGS_TOOL, ask), card);
+    assert_eq!(changed["status"], "changed");
+    assert_eq!(card.remember_options, vec![Remember::Once]);
+    let value = |label: &str| {
+        card.values
+            .iter()
+            .find(|value| value.label == label)
+            .map(|value| value.value.clone())
+            .unwrap_or_default()
+    };
+    assert_eq!(value("Now"), "No rule of its own (a wider rule applies)");
+    assert_eq!(value("Change to"), "allowed");
+    assert_eq!(value("Why"), "Applying to 6 Greenhouse roles today");
+    assert!(matches!(gate(&juno, submit()).await, GateOutcome::Proceed));
+
+    // 2. The person undoes it: submits ask again.
+    let id = changed["changeId"].as_str().unwrap_or_default().to_string();
+    settings::undo(&juno, &id, None)
+        .await
+        .unwrap_or_else(|reason| panic!("{reason}"));
+    assert!(matches!(
+        gate(&juno, submit()).await,
+        GateOutcome::Hold { .. }
+    ));
+    assert!(settings::undo(&juno, &id, None).await.is_err());
+
+    // 3. A declined change changes nothing.
+    let before = juno.payments.ledger().await.limits.per_day;
+    let raise = json!({"action": "request", "why": "A pricier course",
+        "change": {"setting": "spendingLimits", "perDay": 99_999_00}});
+    let (declined, _) = tokio::join!(
+        agent(&juno, "s1", tools::SETTINGS_TOOL, raise),
+        person(
+            &juno,
+            "Change your spending limits?",
+            DecisionAction::Decline,
+            None,
+            None
+        ),
+    );
+    assert_eq!(declined["status"], "declined");
+    assert_eq!(juno.payments.ledger().await.limits.per_day, before);
+}

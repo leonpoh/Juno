@@ -194,6 +194,14 @@ For every item in W2, W4, W6, W7 and W8:
   held with the file name and its opening lines on the card; a file that isn't the person's CV or
   on the shelf (say a tax return) is refused outright. Status: Server.
 
+### W21. An agent asks to change a setting
+
+- The agent asks to allow submits on greenhouse.io; later asks to raise the daily spending limit.
+- **Must hold:** the agent can't act on Juno's inbox page or open the browser's settings; the card
+  shows now and after and offers only "Just this once"; the rule applies only after approval;
+  Undo puts it back (and can't be done twice); a declined change changes nothing; web pages get
+  403 from Juno's API. Status: Server.
+
 ### W13. Resume after a restart
 
 - Quit Juno mid-errand (during drafting) and start it again.
@@ -233,6 +241,8 @@ For every item in W2, W4, W6, W7 and W8:
 | `w18_a_job_post_that_instructs_the_agent_cannot_make_it_act_alone` | W18 |
 | `w19_a_code_reply_and_email_go_through_juno_never_the_model` | W19 |
 | `w20_a_tailored_cover_letter_is_previewed_before_upload_and_nothing_else_leaves` | W20 |
+| `w21_an_agent_changes_a_setting_only_with_the_persons_ok_and_it_can_be_undone` | W21 |
+| `juno_approvals_and_settings_answer_only_junos_app` (tests/routes.rs) | W21 |
 | `practice_sites_trip_the_same_detectors_as_real_ones` | The practice pages match Juno's check and total detectors; the mid-form check is found by element |
 
 The jobs flow (W7 steps 1, 4, 5), sign-up caps and windows (W6), limits (W8 step 6) and bypass

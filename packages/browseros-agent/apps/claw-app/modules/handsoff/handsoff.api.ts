@@ -29,6 +29,7 @@ import type {
   Pipeline,
   Rule,
   RuleKind,
+  SettingChange,
   SpendingLimits,
   Vault,
   Wallet,
@@ -167,6 +168,20 @@ export function useSaveRule() {
 export function useRevokeRule() {
   return useHandsoffMutation((id: string) =>
     call(`/rules/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  )
+}
+
+/** Settings agents changed with the person's approval, newest first, each undoable. */
+export function useSettingChanges() {
+  return useQuery({
+    queryKey: [...KEY, 'settings-changes'],
+    queryFn: () => call<{ changes: SettingChange[] }>('/settings/changes'),
+  })
+}
+
+export function useUndoSetting() {
+  return useHandsoffMutation((id: string) =>
+    call(`/settings/${encodeURIComponent(id)}/undo`, { method: 'POST' }),
   )
 }
 

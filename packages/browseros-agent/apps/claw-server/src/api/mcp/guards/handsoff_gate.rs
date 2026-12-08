@@ -391,6 +391,24 @@ pub async fn gate_primitive(
     {
         input.page_controls = page_controls(browser, page).await;
     }
+    // Raw CDP that changes the browser's own settings is the person's (juno_settings asks them),
+    // and a raw new tab is checked like any navigation.
+    if matches!(
+        method,
+        "cdp:Browser.setPermission"
+            | "cdp:Browser.grantPermissions"
+            | "cdp:Browser.resetPermissions"
+            | "cdp:Browser.setDownloadBehavior"
+            | "cdp:Page.setDownloadBehavior"
+    ) {
+        return Err("Not allowed: browser settings change only with the person's OK. Ask with juno_settings request.".into());
+    }
+    if method == "cdp:Target.createTarget" {
+        target_url = args
+            .iter()
+            .find_map(|arg| arg.get("url").and_then(Value::as_str))
+            .map(str::to_string);
+    }
     // A script's upload (the tool, or raw CDP) meets the same file check as the upload tool.
     let mut card_values = Vec::new();
     let upload_args = if method == "tool:upload" {

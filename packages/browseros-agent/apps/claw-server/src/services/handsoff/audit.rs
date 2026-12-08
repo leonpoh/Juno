@@ -39,6 +39,9 @@ pub enum AuditEvent {
     CodeFilled,
     /// An approved email draft was sent.
     MailSent,
+    /// A setting changed with the person's approval (or was undone by them).
+    SettingChanged,
+    SettingUndone,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

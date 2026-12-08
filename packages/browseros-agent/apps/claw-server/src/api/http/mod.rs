@@ -102,6 +102,14 @@ pub fn router(state: AppState) -> Router<AppState> {
         )
         .route("/api/v1/handsoff/accounts", get(handsoff::accounts))
         .route("/api/v1/handsoff/files", get(handsoff::files))
+        .route(
+            "/api/v1/handsoff/settings/changes",
+            get(handsoff::setting_changes),
+        )
+        .route(
+            "/api/v1/handsoff/settings/{id}/undo",
+            post(handsoff::setting_undo),
+        )
         .route("/api/v1/handsoff/files/{id}", get(handsoff::file_content))
         .route("/api/v1/handsoff/jobs", get(handsoff::jobs))
         .route("/api/v1/handsoff/wallet", get(handsoff::wallet))
@@ -351,7 +359,10 @@ pub async fn request_context(mut req: Request, next: Next) -> Response {
         && !trusted_recording_origin(req.headers()))
         || ((path == "/api/v1/extension/update-ready"
             || path == "/api/v1/screencasts"
-            || is_plan_path(&path))
+            || is_plan_path(&path)
+            // Juno's approvals, rules and limits: a web page (or an agent's script in one) must
+            // never be able to approve, change or read them.
+            || path.starts_with("/api/v1/handsoff/"))
             && !trusted_extension_origin(req.headers()));
     let span = info_span!("http_request", request_id = %request_id.0, %method, %path);
     async move {

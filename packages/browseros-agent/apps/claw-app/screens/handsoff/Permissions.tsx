@@ -23,6 +23,8 @@ import {
   useRevokeRule,
   useRules,
   useSaveRule,
+  useSettingChanges,
+  useUndoSetting,
 } from '@/modules/handsoff/handsoff.api'
 import {
   ago,
@@ -89,6 +91,7 @@ export function Permissions() {
           </div>
         </section>
       ))}
+      <SettingChanges />
       <section aria-label="Audit" className="mt-8">
         <h2 className="mb-2 font-semibold">What was asked and decided</h2>
         <ol className="grid gap-1 text-sm">
@@ -113,6 +116,49 @@ export function Permissions() {
         </ol>
       </section>
     </Page>
+  )
+}
+
+/** Changes agents asked for and the person approved, with one-tap undo. */
+function SettingChanges() {
+  const changes = useSettingChanges()
+  const undo = useUndoSetting()
+  const list = changes.data?.changes ?? []
+  if (list.length === 0) return null
+  return (
+    <section aria-label="Changes agents asked for" className="mt-8">
+      <h2 className="font-semibold">Changes agents asked for</h2>
+      <p className="mb-2 text-muted-foreground text-sm">
+        Agents can't change settings themselves. These are the ones you
+        approved; undo puts the old value back.
+      </p>
+      <ul className="divide-y rounded-xl border">
+        {list.map((change) => (
+          <li key={change.id} className="flex flex-wrap items-center gap-3 p-3">
+            <div className="min-w-0 flex-1">
+              <p className="font-medium">{change.setting}</p>
+              <p className="text-muted-foreground text-sm">
+                {change.from} → {change.to} · asked by {change.agent},{' '}
+                {ago(change.atMs)}
+                {change.why ? ` · "${change.why}"` : ''}
+              </p>
+            </div>
+            {change.undone ? (
+              <span className="text-muted-foreground text-sm">Undone</span>
+            ) : (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={undo.isPending}
+                onClick={() => undo.mutate(change.id)}
+              >
+                Undo
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

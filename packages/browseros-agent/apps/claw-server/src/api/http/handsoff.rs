@@ -389,6 +389,41 @@ pub(super) async fn accounts(State(state): State<AppState>) -> Json<Value> {
     Json(serde_json::to_value(state.handsoff.accounts.registry().await).unwrap_or(Value::Null))
 }
 
+/// GET /api/v1/handsoff/settings/changes: settings agents changed with the person's approval.
+pub(super) async fn setting_changes(State(state): State<AppState>) -> Json<Value> {
+    let mut changes = state.handsoff.settings.log().await;
+    changes.reverse();
+    Json(json!({"changes": changes}))
+}
+
+/// POST /api/v1/handsoff/settings/{id}/undo: the person undoes a change.
+pub(super) async fn setting_undo(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> (StatusCode, Json<Value>) {
+    let browser = wallet_view(&state).await;
+    match crate::services::handsoff::settings::undo(&state.handsoff, &id, browser.as_ref()).await {
+        Ok(record) => {
+            let mut audit = AuditRecord::new(
+                AuditEvent::SettingUndone,
+                format!("{}: back to {}", record.setting, record.from),
+                "person",
+            );
+            audit.agent = Some(record.agent.clone());
+            audit.rule = Some(record.id.clone());
+            state.handsoff.audit.record(&audit);
+            (
+                StatusCode::OK,
+                Json(json!({"undone": true, "change": record})),
+            )
+        }
+        Err(message) => (
+            StatusCode::CONFLICT,
+            Json(json!({"error": "not_undone", "message": message})),
+        ),
+    }
+}
+
 /// GET /api/v1/handsoff/files: the person's file shelf (written documents and downloads).
 pub(super) async fn files(State(state): State<AppState>) -> Json<Value> {
     Json(json!({"files": state.handsoff.files.list().await}))
