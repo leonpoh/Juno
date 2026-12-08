@@ -178,7 +178,7 @@ pub struct Job {
 }
 
 impl Job {
-    fn note(&mut self, note: impl Into<String>) {
+    pub fn note(&mut self, note: impl Into<String>) {
         let now = now_ms();
         self.updated_ms = now;
         self.history.push(HistoryNote {

@@ -23,6 +23,7 @@ pub const DONE_TOOL: &str = "juno_done";
 pub const PROFILE_TOOL: &str = "juno_profile";
 pub use super::accounts_tool::ACCOUNTS_TOOL;
 pub use super::jobs_tool::JOBS_TOOL;
+pub use super::mail_tool::{CODE_TOOL, MAIL_TOOL};
 pub use super::page_tools_tool::{PAGE_TOOLS_TOOL, USE_TOOL_TOOL};
 pub use super::pay_tool::PAY_TOOL;
 
@@ -154,6 +155,7 @@ pub fn tools() -> Vec<Tool> {
     ]
     .into_iter()
     .chain(super::page_tools_tool::definitions())
+    .chain(super::mail_tool::definitions())
     .collect()
 }
 
@@ -171,6 +173,8 @@ pub fn is_tool(name: &str) -> bool {
             | PAY_TOOL
             | PAGE_TOOLS_TOOL
             | USE_TOOL_TOOL
+            | CODE_TOOL
+            | MAIL_TOOL
     )
 }
 
@@ -179,7 +183,7 @@ pub fn is_tool(name: &str) -> bool {
 pub fn needs_browser(name: &str) -> bool {
     matches!(
         name,
-        ACCOUNTS_TOOL | PAY_TOOL | PAGE_TOOLS_TOOL | USE_TOOL_TOOL
+        ACCOUNTS_TOOL | PAY_TOOL | PAGE_TOOLS_TOOL | USE_TOOL_TOOL | CODE_TOOL
     )
 }
 
@@ -232,6 +236,9 @@ pub async fn call(
         PAY_TOOL => super::pay_tool::call(handsoff, session, agent, args, browser).await,
         PAGE_TOOLS_TOOL | USE_TOOL_TOOL => {
             super::page_tools_tool::call(handsoff, session, agent, name, args, browser).await
+        }
+        CODE_TOOL | MAIL_TOOL => {
+            super::mail_tool::call(handsoff, session, agent, name, args, browser).await
         }
         _ => error(format!("Unknown Juno tool {name}")),
     }

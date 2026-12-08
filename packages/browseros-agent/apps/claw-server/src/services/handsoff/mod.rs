@@ -21,6 +21,9 @@
 //!                one past today's token allowance, is refused by the gate until the person acts.
 //!  browser results ─► untrusted::scan: instruction-like page text is flagged to the agent, the
 //!                     person gets an Update, and off-errand steps are held for a while.
+//!  browser results ─► mail::mask: one-time codes are cut out and held in memory; juno_code fill
+//!                     types one only on a site its email named. juno_mail draft ─► Approve card;
+//!                     approval lets the mail site's Send through once, for exactly that text.
 //!  inbox items carry the exact control (ItemTarget) ─► spotlight ("Show me" in the live tab).
 //! ```
 //!
@@ -42,6 +45,8 @@ pub mod classify;
 pub mod gate;
 pub mod jobs;
 pub mod jobs_tool;
+pub mod mail;
+mod mail_tool;
 pub mod mission;
 pub mod page_tools;
 mod page_tools_tool;
@@ -92,6 +97,7 @@ pub struct Handsoff {
     pub payments: Payments,
     pub agents: Agents,
     pub untrusted: Untrusted,
+    pub mail: mail::Mail,
     fills: Mutex<HashMap<u32, PageFills>>,
 }
 
@@ -115,6 +121,7 @@ impl Handsoff {
             payments: Payments::open(store.clone()),
             agents: Agents::open(store.clone()),
             untrusted: Untrusted::default(),
+            mail: mail::Mail::default(),
             store,
             fills: Mutex::new(HashMap::new()),
         }

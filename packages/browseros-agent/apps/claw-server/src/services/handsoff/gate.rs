@@ -250,6 +250,31 @@ pub async fn evaluate(handsoff: &Handsoff, request: GateRequest, wait: Duration)
                 handsoff.audit.record(&approved);
                 return GateOutcome::Proceed;
             }
+            // An email draft the person approved (juno_mail draft) lets the mail site's Send
+            // through once, and only if everything the agent typed on the page was on the card.
+            if kind == ActionKind::Submit
+                && let Some(site) = &site
+            {
+                let typed: Vec<String> = match (request.page, request.url.as_deref()) {
+                    (Some(page), Some(url)) => handsoff
+                        .fills_for(page, url)
+                        .await
+                        .into_iter()
+                        .map(|fill| fill.value)
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                if let Some(draft) = handsoff
+                    .mail
+                    .take_send(&request.session, site, &typed, now_ms())
+                    .await
+                {
+                    let mut sent = record(AuditEvent::MailSent, "person", None, Some(&draft.id));
+                    sent.rule = Some(format!("Email card to {}", draft.to));
+                    handsoff.audit.record(&sent);
+                    return GateOutcome::Proceed;
+                }
+            }
             let fingerprint = fingerprint(&request);
             if let Some(outcome) = settle(
                 handsoff,

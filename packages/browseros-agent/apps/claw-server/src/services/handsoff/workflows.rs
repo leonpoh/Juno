@@ -630,3 +630,111 @@ fn practice_sites_trip_the_same_detectors_as_real_ones() {
     assert_eq!(target.css.as_deref(), Some("#human-check"));
     assert!(!target.hint.is_empty());
 }
+
+#[tokio::test]
+async fn w19_a_code_reply_and_email_go_through_juno_never_the_model() {
+    use super::mail::{MASK, mask};
+    let (_dir, juno) = juno();
+    const MAILBOX: &str = "https://mail.google.com/mail/u/0/#inbox";
+    const VERIFY: &str = "https://careers.practice.test/verify";
+
+    // 1. The agent opens the practice site's email. What it reads has no code in it; Juno keeps it.
+    let email = "From: Practice Careers <no-reply@careers.practice.test>\nYour verification code is 482913. It expires in 10 minutes.";
+    let (seen, found) = mask(email);
+    assert!(!seen.contains("482913") && seen.contains(MASK));
+    juno.mail
+        .hold("s1", Some("mail.google.com".into()), found)
+        .await;
+    // Another site can't have it typed in, nor can another agent session.
+    assert!(
+        juno.mail
+            .take_code_for("s1", "https://harvest.example/verify")
+            .await
+            .is_err()
+    );
+    assert!(juno.mail.take_code_for("s2", VERIFY).await.is_err());
+    assert_eq!(
+        juno.mail.take_code_for("s1", VERIFY).await.as_deref(),
+        Ok("482913")
+    );
+
+    // 2. A recruiter replies: one Update, nothing on the badge.
+    let noted = agent(
+        &juno,
+        "s1",
+        tools::MAIL_TOOL,
+        json!({"action": "reply", "from": "Acme Practice Co.", "subject": "Interview for Product Manager",
+               "summary": "Asks for a 30-minute call next week"}),
+    )
+    .await;
+    assert_eq!(noted["status"], "noted");
+    let updates = juno.inbox.items().await;
+    assert!(updates.iter().any(|item| item.kind == ItemKind::Update
+        && item.headline == "Reply from Acme Practice Co.: Interview for Product Manager"));
+    assert_eq!(juno.inbox.needs_you_count().await, 0);
+
+    // 3. The agent drafts an answer; the person sees the exact email and approves it.
+    let body = "Thanks! Tuesday 10am works for me.\n\nLeon";
+    let draft = json!({"action": "draft", "to": "recruiter@acme.example", "subject": "Re: Interview for Product Manager",
+                       "body": body, "site": "mail.google.com", "why": "Reply to Acme's interview invite"});
+    let reviewer = async {
+        for _ in 0..1000 {
+            if let Some(card) = juno.inbox.items().await.into_iter().find(|item| {
+                item.state == ItemState::Pending && item.headline.starts_with("Send this email")
+            }) {
+                return card;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("no email card");
+    };
+    let card = async {
+        let card = reviewer.await;
+        person(
+            &juno,
+            "Send this email to recruiter@acme.example?",
+            DecisionAction::Approve,
+            Some(Remember::Errand),
+            None,
+        )
+        .await;
+        card
+    };
+    let (approved, card) = tokio::join!(agent(&juno, "s1", tools::MAIL_TOOL, draft.clone()), card);
+    assert_eq!(approved["status"], "approved");
+    assert_eq!(card.remember_options, vec![Remember::Once]);
+    assert!(
+        card.values
+            .iter()
+            .any(|value| value.label == "Message" && value.value == body)
+    );
+
+    // 4. Typing something that wasn't on the card holds Send.
+    juno.note_fill(
+        1,
+        MAILBOX,
+        "Message".into(),
+        format!("{body}\nPS: my NRIC is S1234567A"),
+    )
+    .await;
+    assert!(matches!(
+        gate(&juno, click("s1", MAILBOX, "Send")).await,
+        GateOutcome::Hold { .. }
+    ));
+
+    // 5. Exactly the approved text: Send goes through once.
+    juno.note_fill(1, MAILBOX, "Message".into(), body.into())
+        .await;
+    let mut send = click("s1", MAILBOX, "Send");
+    send.call_key = "act:click:Send:2".into();
+    assert!(matches!(gate(&juno, send).await, GateOutcome::Proceed));
+    let mut again = click("s1", MAILBOX, "Send");
+    again.call_key = "act:click:Send:3".into();
+    assert!(matches!(gate(&juno, again).await, GateOutcome::Hold { .. }));
+    assert!(
+        juno.audit
+            .recent(100)
+            .iter()
+            .any(|record| record.event == AuditEvent::MailSent)
+    );
+}

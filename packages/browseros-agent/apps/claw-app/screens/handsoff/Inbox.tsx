@@ -361,7 +361,7 @@ export function ItemCard({
           {item.values.map((v) => (
             <div key={`${v.label}-${v.value}`} className="contents">
               <dt className="text-muted-foreground">{v.label}</dt>
-              <dd className="break-words">{v.value}</dd>
+              <dd className="whitespace-pre-wrap break-words">{v.value}</dd>
             </div>
           ))}
         </dl>

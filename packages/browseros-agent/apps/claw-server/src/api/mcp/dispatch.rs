@@ -310,6 +310,13 @@ const EFFECTS: &[NamedToolEffect] = &[
         run: effects::scope_notice::apply,
     },
     NamedToolEffect {
+        // Juno: one-time codes are cut out of results before the agent or the journal sees
+        // them, and kept for juno_code. Runs before the other Juno effects so they never
+        // quote a code.
+        name: "handsoff-codes",
+        run: effects::handsoff_codes::apply,
+    },
+    NamedToolEffect {
         // Juno: a landed check page or refusal becomes an Allow item, never a dead end.
         name: "handsoff-checks",
         run: effects::handsoff_checks::apply,
@@ -2511,6 +2518,7 @@ mod tests {
                 "page-ownership-notice",
                 "captcha-status",
                 "scope-notice",
+                "handsoff-codes",
                 "handsoff-checks",
                 "handsoff-untrusted",
                 "helper-discovery",

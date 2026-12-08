@@ -35,6 +35,10 @@ pub enum AuditEvent {
     PaymentChanged,
     /// A page, email or file contained text trying to instruct the agent.
     PageInstructions,
+    /// Juno typed a one-time code the agent never saw.
+    CodeFilled,
+    /// An approved email draft was sent.
+    MailSent,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
