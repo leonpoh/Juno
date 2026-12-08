@@ -6,6 +6,9 @@
 //! state each errand leaves behind; the page-level halves of the same cases run live against
 //! `bench/handsoff/workflows/`. Test names start with the case id (w2, w4, ...).
 
+// Amounts are minor units written as dollars_cents, as in payments.rs.
+#![allow(clippy::inconsistent_digit_grouping)]
+
 use super::{
     Handsoff,
     allow::{DecisionAction, ItemDecision, ItemKind, ItemState, Remember},
