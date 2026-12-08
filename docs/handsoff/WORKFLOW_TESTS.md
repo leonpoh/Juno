@@ -209,6 +209,14 @@ For every item in W2, W4, W6, W7 and W8:
   until the role appears, then makes exactly one hit; the agent hears of it in `juno_status` and
   collects it once; a stopped watch isn't checked again. Status: Server (runner live: To run).
 
+### W24. An interview time goes on the calendar
+
+- Acme asks for interview times. The person has a dentist appointment that morning.
+- **Must hold:** the agent gets free slots that skip the dentist and sees it only as "Busy"; a
+  clashing hold's card names the clash; a declined hold isn't saved; an approved one is on the
+  calendar, moves the job to Interview and exports as .ics; the person gets one reminder an
+  hour before; the agent can't remove the person's own events. Status: Server.
+
 ### W13. Resume after a restart
 
 - Quit Juno mid-errand (during drafting) and start it again.
@@ -252,6 +260,7 @@ For every item in W2, W4, W6, W7 and W8:
 | `w21_an_agent_changes_a_setting_only_with_the_persons_ok_and_it_can_be_undone` | W21 |
 | `w22_juno_watches_a_job_board_so_the_agent_does_not_poll` | W22 |
 | `w13_w23_after_a_restart_the_agent_picks_up_where_it_left_off` | W13 |
+| `w24_an_interview_time_goes_on_the_calendar_only_with_the_persons_ok` | W24 |
 | `juno_approvals_and_settings_answer_only_junos_app` (tests/routes.rs) | W21 |
 | `practice_sites_trip_the_same_detectors_as_real_ones` | The practice pages match Juno's check and total detectors; the mid-form check is found by element |
 

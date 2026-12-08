@@ -5,10 +5,12 @@
 //! the tab, and hands the text to `Watches::checked`, which decides whether anything is new. No
 //! model sees the text unless it becomes a hit, and a hit's excerpt has codes masked. A page that
 //! turns out to be a bot check or a refusal is noted on the watch for the person, never solved.
+//! The same tick posts calendar reminders.
 
 use crate::{
     AppState,
     services::handsoff::{
+        calendar::EventKind,
         checks::{detect, site_name},
         store::now_ms,
         watch::Hit,
@@ -23,6 +25,8 @@ const PER_TICK: usize = 3;
 pub(crate) async fn run_due_watches(state: &AppState) {
     let handsoff = &state.handsoff;
     let now = now_ms();
+    // Calendar reminders share this minute tick, so the runtime keeps a single Juno timer.
+    remind_calendar(state, now).await;
     let due = handsoff.watches.due(now, PER_TICK).await;
     if due.is_empty() {
         return;
@@ -41,6 +45,33 @@ pub(crate) async fn run_due_watches(state: &AppState) {
         if let Some(hit) = hit {
             tell_person(state, &hit, watch.site.as_deref(), watch.errand.clone()).await;
         }
+    }
+}
+
+/// An Update before each calendar event: a day before a deadline, an hour before anything else.
+async fn remind_calendar(state: &AppState, now: i64) {
+    for event in state.handsoff.calendar.due_reminders(now).await {
+        let soon = if event.kind == EventKind::Deadline {
+            "Tomorrow"
+        } else {
+            "Soon"
+        };
+        let detail = match &event.place {
+            Some(place) => format!("{} · {place}", event.when()),
+            None => event.when(),
+        };
+        state
+            .handsoff
+            .inbox
+            .post_update(
+                format!("calendar-reminder:{}", event.id),
+                format!("{soon}: {}", event.title),
+                Some(detail),
+                None,
+                event.errand.clone(),
+                event.agent.as_deref().unwrap_or("Juno"),
+            )
+            .await;
     }
 }
 

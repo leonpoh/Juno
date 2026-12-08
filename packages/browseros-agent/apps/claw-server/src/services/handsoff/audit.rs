@@ -41,6 +41,7 @@ pub enum AuditEvent {
     MailSent,
     /// A setting changed with the person's approval (or was undone by them).
     SettingChanged,
+    CalendarHold,
     SettingUndone,
 }
 

@@ -114,6 +114,18 @@ pub fn router(state: AppState) -> Router<AppState> {
         )
         .route("/api/v1/handsoff/watches", get(handsoff::watches))
         .route(
+            "/api/v1/handsoff/calendar",
+            get(handsoff::calendar).post(handsoff::calendar_add),
+        )
+        .route(
+            "/api/v1/handsoff/calendar/{id}",
+            delete(handsoff::calendar_remove),
+        )
+        .route(
+            "/api/v1/handsoff/calendar/{id}/ics",
+            get(handsoff::calendar_ics),
+        )
+        .route(
             "/api/v1/handsoff/watches/{id}",
             post(handsoff::watch_change),
         )

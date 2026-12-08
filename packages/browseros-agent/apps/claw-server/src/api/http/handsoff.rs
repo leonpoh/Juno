@@ -408,6 +408,105 @@ pub(super) async fn memory_forget(
     }
 }
 
+/// GET /api/v1/handsoff/calendar: everything on Juno's calendar that hasn't ended.
+pub(super) async fn calendar(State(state): State<AppState>) -> Json<Value> {
+    let events = state.handsoff.calendar.upcoming(now_ms(), 200).await;
+    let events: Vec<Value> = events
+        .into_iter()
+        .map(|event| {
+            let when = event.when();
+            let mut value = serde_json::to_value(&event).unwrap_or(Value::Null);
+            value["when"] = Value::String(when);
+            value
+        })
+        .collect();
+    Json(json!({"events": events}))
+}
+
+#[derive(Deserialize)]
+pub(super) struct NewCalendarEvent {
+    title: String,
+    kind: Option<String>,
+    start: String,
+    end: String,
+    place: Option<String>,
+}
+
+/// POST /api/v1/handsoff/calendar: the person blocks out time (or adds an event of their own).
+pub(super) async fn calendar_add(
+    State(state): State<AppState>,
+    Json(body): Json<NewCalendarEvent>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    use crate::services::handsoff::calendar::{EventKind, NewEvent};
+    // Errors carry {"error": ...} so the app can show the server's own words.
+    let refuse = |reason: &str| (StatusCode::BAD_REQUEST, Json(json!({"error": reason})));
+    let parse = |value: &str| {
+        chrono::DateTime::parse_from_rfc3339(value).map_err(|_| refuse("Times must be ISO 8601."))
+    };
+    let event = state
+        .handsoff
+        .calendar
+        .add(NewEvent {
+            title: body.title,
+            kind: body
+                .kind
+                .as_deref()
+                .and_then(EventKind::parse)
+                .unwrap_or(EventKind::Busy),
+            start: parse(&body.start)?,
+            end: parse(&body.end)?,
+            place: body.place,
+            agent: None,
+            errand: None,
+            job: None,
+        })
+        .await
+        .map_err(|reason| refuse(&reason))?;
+    Ok(Json(json!({"event": event})))
+}
+
+/// DELETE /api/v1/handsoff/calendar/{id}: the person removes any event.
+pub(super) async fn calendar_remove(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> StatusCode {
+    if state.handsoff.calendar.remove(&id, None).await.is_some() {
+        StatusCode::NO_CONTENT
+    } else {
+        StatusCode::NOT_FOUND
+    }
+}
+
+/// GET /api/v1/handsoff/calendar/{id}/ics: the event for the person's own calendar app.
+pub(super) async fn calendar_ics(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    let Some(event) = state.handsoff.calendar.get(&id).await else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let name = event
+        .title
+        .chars()
+        .filter(|c| c.is_alphanumeric() || *c == ' ' || *c == '-')
+        .collect::<String>();
+    (
+        [
+            (
+                axum::http::header::CONTENT_TYPE,
+                "text/calendar; charset=utf-8".to_string(),
+            ),
+            (
+                axum::http::header::CONTENT_DISPOSITION,
+                format!("attachment; filename=\"{}.ics\"", name.trim()),
+            ),
+        ],
+        crate::services::handsoff::calendar::ics(&event),
+    )
+        .into_response()
+}
+
 /// GET /api/v1/handsoff/watches: pages and reminders Juno keeps for agents.
 pub(super) async fn watches(State(state): State<AppState>) -> Json<Value> {
     Json(json!({"watches": state.handsoff.watches.list().await}))

@@ -22,6 +22,7 @@ pub const CLAIM_TOOL: &str = "juno_claim";
 pub const DONE_TOOL: &str = "juno_done";
 pub const PROFILE_TOOL: &str = "juno_profile";
 pub use super::accounts_tool::ACCOUNTS_TOOL;
+pub use super::calendar_tool::CALENDAR_TOOL;
 pub use super::files_tool::FILES_TOOL;
 pub use super::jobs_tool::JOBS_TOOL;
 pub use super::mail_tool::{CODE_TOOL, MAIL_TOOL};
@@ -164,6 +165,7 @@ pub fn tools() -> Vec<Tool> {
     .chain(std::iter::once(super::settings_tool::definition()))
     .chain(std::iter::once(super::watch_tool::definition()))
     .chain(super::memory_tool::definitions())
+    .chain(std::iter::once(super::calendar_tool::definition()))
     .collect()
 }
 
@@ -188,6 +190,7 @@ pub fn is_tool(name: &str) -> bool {
             | WATCH_TOOL
             | MEMORY_TOOL
             | RESUME_TOOL
+            | CALENDAR_TOOL
     )
 }
 
@@ -255,6 +258,7 @@ pub async fn call(
             super::memory_tool::call(handsoff, session, agent, name, args).await
         }
         WATCH_TOOL => super::watch_tool::call(handsoff, session, agent, args).await,
+        CALENDAR_TOOL => super::calendar_tool::call(handsoff, session, agent, args).await,
         SETTINGS_TOOL => super::settings_tool::call(handsoff, session, agent, args, browser).await,
         CODE_TOOL | MAIL_TOOL => {
             super::mail_tool::call(handsoff, session, agent, name, args, browser).await

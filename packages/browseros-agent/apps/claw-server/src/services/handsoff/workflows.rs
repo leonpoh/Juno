@@ -1065,3 +1065,132 @@ async fn w13_w23_after_a_restart_the_agent_picks_up_where_it_left_off() {
     assert_eq!(errands.len(), 1);
     assert_eq!(errands[0].agents.len(), 1);
 }
+
+#[tokio::test]
+async fn w24_an_interview_time_goes_on_the_calendar_only_with_the_persons_ok() {
+    use super::calendar::{EventKind, NewEvent};
+    use super::jobs::{Proposal, Stage};
+    let (_dir, juno) = juno();
+    let t = |value: &str| {
+        chrono::DateTime::parse_from_rfc3339(value).unwrap_or_else(|_| unreachable!())
+    };
+
+    // The person has a dentist appointment on Wednesday morning; Acme's application is in.
+    juno.calendar
+        .add(NewEvent {
+            title: "Dentist".into(),
+            kind: EventKind::Busy,
+            start: t("2026-12-16T09:00:00+08:00"),
+            end: t("2026-12-16T11:00:00+08:00"),
+            place: None,
+            agent: None,
+            errand: None,
+            job: None,
+        })
+        .await
+        .unwrap_or_else(|_| unreachable!());
+    let proposal: Proposal =
+        serde_json::from_value(json!({"company": "Acme", "title": "Product Manager",
+        "url": "https://boards.greenhouse.io/acme/jobs/1"}))
+        .unwrap_or_else(|_| unreachable!());
+    let (added, _) = juno
+        .jobs
+        .propose(vec![proposal], "Claude", "s1", None)
+        .await;
+    let key = added[0].key.clone();
+    juno.jobs.move_to(&key, Stage::Submitted, "Submitted").await;
+
+    // 1. Acme asks for times. The agent sees free slots and Busy, never "Dentist".
+    let free = agent(
+        &juno,
+        "s1",
+        tools::CALENDAR_TOOL,
+        json!({"action": "free",
+        "from": "2026-12-16T09:00:00+08:00", "to": "2026-12-16T18:00:00+08:00", "minutes": 60}),
+    )
+    .await;
+    assert_eq!(free["slots"][0]["start"], "2026-12-16T11:00:00+08:00");
+    let listed = agent(&juno, "s1", tools::CALENDAR_TOOL, json!({"action": "list"})).await;
+    assert_eq!(listed["events"][0]["title"], "Busy");
+    assert!(!listed.to_string().contains("Dentist"));
+
+    // 2. A hold that clashes says so on the card; the person declines it.
+    let clash = json!({"action": "hold", "title": "Interview with Acme", "kind": "interview",
+        "start": "2026-12-16T10:00:00+08:00", "end": "2026-12-16T11:00:00+08:00", "jobKey": key});
+    let card = async {
+        for _ in 0..1000 {
+            if let Some(card) = juno.inbox.items().await.into_iter().find(|item| {
+                item.state == ItemState::Pending
+                    && item.headline == "Put on your calendar: Interview with Acme"
+            }) {
+                person(
+                    &juno,
+                    "Put on your calendar",
+                    DecisionAction::Decline,
+                    None,
+                    None,
+                )
+                .await;
+                return card;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("no calendar card");
+    };
+    let (declined, card) = tokio::join!(agent(&juno, "s1", tools::CALENDAR_TOOL, clash), card);
+    assert_eq!(declined["status"], "declined");
+    assert_eq!(card.remember_options, vec![Remember::Once]);
+    assert!(card.values.iter().any(|value| value.label == "Clashes with"
+        && value.value.starts_with("Dentist (Wed 16 Dec, 09:00–11:00")));
+
+    // 3. A free slot is approved: it's on the calendar, and the job moves to Interview.
+    let free_hold = json!({"action": "hold", "title": "Interview with Acme", "kind": "interview",
+        "start": "2026-12-16T11:00:00+08:00", "end": "2026-12-16T12:00:00+08:00", "place": "Video call", "jobKey": key});
+    let (held, _) = tokio::join!(
+        agent(&juno, "s1", tools::CALENDAR_TOOL, free_hold),
+        person(
+            &juno,
+            "Put on your calendar",
+            DecisionAction::Approve,
+            None,
+            None
+        )
+    );
+    assert_eq!(held["status"], "held");
+    assert_eq!(held["when"], "Wed 16 Dec, 11:00–12:00 (+08:00)");
+    let job = juno.jobs.get(&key).await.unwrap_or_else(|| unreachable!());
+    assert_eq!(job.stage, Stage::Interview);
+    let id = held["eventId"].as_str().unwrap_or_default().to_string();
+    let event = juno
+        .calendar
+        .get(&id)
+        .await
+        .unwrap_or_else(|| unreachable!());
+    assert!(super::calendar::ics(&event).contains("DTSTART:20261216T030000Z"));
+
+    // 4. An hour before, the person gets one reminder; the agent can drop only its own hold.
+    let before = t("2026-12-16T10:05:00+08:00").timestamp_millis();
+    let due = juno.calendar.due_reminders(before).await;
+    assert_eq!(due.len(), 1);
+    assert_eq!(due[0].title, "Interview with Acme");
+    assert!(juno.calendar.due_reminders(before).await.is_empty());
+    let dentist = juno.calendar.list().await[0].id.clone();
+    let refused = tools::call(
+        &juno,
+        "s1",
+        "Claude",
+        tools::CALENDAR_TOOL,
+        &json!({"action": "cancel", "id": dentist}),
+        None,
+    )
+    .await;
+    assert_eq!(refused.is_error, Some(true));
+    let cancelled = agent(
+        &juno,
+        "s1",
+        tools::CALENDAR_TOOL,
+        json!({"action": "cancel", "id": id}),
+    )
+    .await;
+    assert_eq!(cancelled["removed"], id);
+}

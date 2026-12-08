@@ -23,9 +23,11 @@ import type {
   AgentsData,
   AllowInbox,
   AuditRecord,
+  CalendarEvent,
   ItemDecision,
   JobAction,
   Mission,
+  NewCalendarEvent,
   NewCard,
   Pipeline,
   Rule,
@@ -204,6 +206,45 @@ export function useWatchChange() {
         body: JSON.stringify({ active }),
       }),
   )
+}
+
+/** What's coming up on Juno's calendar. Polled, so a reminder's "reminded" mark keeps up. */
+export function useCalendar() {
+  return useQuery({
+    queryKey: [...KEY, 'calendar'],
+    queryFn: () => call<{ events: CalendarEvent[] }>('/calendar'),
+    refetchInterval: 60_000,
+  })
+}
+
+export function useAddCalendarEvent() {
+  return useHandsoffMutation((event: NewCalendarEvent) =>
+    call('/calendar', { method: 'POST', body: JSON.stringify(event) }),
+  )
+}
+
+export function useRemoveCalendarEvent() {
+  return useHandsoffMutation((id: string) =>
+    call(`/calendar/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  )
+}
+
+/**
+ * Saves an event as an .ics file for the person's own calendar app. Fetched rather than linked,
+ * because Juno's API answers only Juno's own pages.
+ */
+export async function downloadCalendarFile(event: CalendarEvent) {
+  const base = await resolveApiBaseUrl()
+  const response = await fetch(
+    `${base}/api/v1/handsoff/calendar/${encodeURIComponent(event.id)}/ics`,
+  )
+  if (!response.ok) throw new Error(`Juno API calendar: ${response.status}`)
+  const url = URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `${event.title.replace(/[^\w -]/g, '').trim() || 'event'}.ics`
+  link.click()
+  URL.revokeObjectURL(url)
 }
 
 /** Settings agents changed with the person's approval, newest first, each undoable. */

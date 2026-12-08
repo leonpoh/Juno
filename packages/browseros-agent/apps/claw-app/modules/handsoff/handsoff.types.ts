@@ -463,3 +463,37 @@ export interface AgentNote {
   createdMs: number
   recalled: number
 }
+
+export type CalendarKind =
+  | 'interview'
+  | 'deadline'
+  | 'followUp'
+  | 'busy'
+  | 'other'
+
+/** An event on Juno's calendar: an agent's approved hold or time the person blocked out. */
+export interface CalendarEvent {
+  id: string
+  title: string
+  kind: CalendarKind
+  startsMs: number
+  endsMs: number
+  offsetMinutes: number
+  /** Ready to read, in the offset the time was given in. */
+  when: string
+  place?: string
+  /** Missing when the person added it. */
+  agent?: string
+  errand?: string
+  job?: string
+  reminded: boolean
+  createdMs: number
+}
+
+export interface NewCalendarEvent {
+  title: string
+  kind?: CalendarKind
+  start: string
+  end: string
+  place?: string
+}

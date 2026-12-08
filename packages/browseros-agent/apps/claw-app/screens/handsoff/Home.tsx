@@ -44,6 +44,7 @@ import {
   errandProgress,
 } from '@/modules/handsoff/handsoff.helpers'
 import type { AgentStatus, ErrandCard } from '@/modules/handsoff/handsoff.types'
+import { ComingUp } from './ComingUp'
 import { ItemCard } from './Inbox'
 import { StatusPill } from './StatusPill'
 import { Watching } from './Watching'
@@ -100,6 +101,7 @@ export function Home() {
         ))}
       </section>
       <LooseJobs errands={errands} />
+      <ComingUp />
       <Watching />
       {open.some((e) => e.agents.length > 0) && <GlanceWall errands={open} />}
       {done.length > 0 && (

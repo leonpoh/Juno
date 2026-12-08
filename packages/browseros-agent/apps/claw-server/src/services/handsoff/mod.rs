@@ -34,6 +34,8 @@
 //!  juno_memory ─► memory::Memory (memory.json): agents' notes per site/errand, no secrets, shown
 //!                     to the person. juno_resume ─► Mission::resume moves an unfinished errand, its
 //!                     claims and jobs to the agent's new session after a restart.
+//!  juno_calendar ─► calendar::Calendar (calendar.json): holds go on only from the person's card,
+//!                     agents see others' plans as Busy; reminders ride the watch runner's tick.
 //!  inbox items carry the exact control (ItemTarget) ─► spotlight ("Show me" in the live tab).
 //! ```
 //!
@@ -50,6 +52,8 @@ pub mod agents;
 pub mod allow;
 pub mod audit;
 #[allow(clippy::too_many_arguments)]
+pub mod calendar;
+mod calendar_tool;
 pub mod checks;
 pub mod classify;
 pub mod files;
@@ -120,6 +124,7 @@ pub struct Handsoff {
     pub settings: settings::Settings,
     pub watches: watch::Watches,
     pub memory: memory::Memory,
+    pub calendar: calendar::Calendar,
     fills: Mutex<HashMap<u32, PageFills>>,
 }
 
@@ -148,6 +153,7 @@ impl Handsoff {
             settings: settings::Settings::open(store.clone()),
             watches: watch::Watches::open(store.clone()),
             memory: memory::Memory::open(store.clone()),
+            calendar: calendar::Calendar::open(store.clone()),
             store,
             fills: Mutex::new(HashMap::new()),
         }
