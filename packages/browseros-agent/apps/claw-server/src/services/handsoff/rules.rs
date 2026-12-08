@@ -300,6 +300,22 @@ impl RuleStore {
     }
 }
 
+
+/// Device sync (`sync.rs`): the whole document out, and a merged one back in.
+impl RuleStore {
+    pub(super) async fn sync_export(&self) -> serde_json::Value {
+        serde_json::to_value(&*self.rules.read().await).unwrap_or_default()
+    }
+
+    pub(super) async fn sync_import(&self, value: serde_json::Value) -> anyhow::Result<()> {
+        let next: Vec<Rule> = serde_json::from_value(value)?;
+        let mut rules = self.rules.write().await;
+        self.store.save(RULES_FILE, &next)?;
+        *rules = next;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

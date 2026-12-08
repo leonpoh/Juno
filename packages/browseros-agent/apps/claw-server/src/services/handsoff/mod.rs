@@ -42,6 +42,9 @@
 //!                     agent's reported step and why, for Activity ("Show me" rings the element).
 //!  juno_calendar ─► calendar::Calendar (calendar.json): holds go on only from the person's card,
 //!                     agents see others' plans as Busy; reminders ride the watch runner's tick.
+//!  minute timer ─► sync::Sync: a sealed file per computer in a folder the person already syncs
+//!                     (iCloud, Dropbox, OneDrive, Drive); rules, profile, jobs, notes, calendar and
+//!                     more merge three-way, so each of their computers is the same Juno.
 //!  inbox items carry the exact control (ItemTarget) ─► spotlight ("Show me" in the live tab).
 //! ```
 //!
@@ -86,6 +89,7 @@ mod settings_tool;
 pub mod spotlight;
 pub mod steps;
 pub mod store;
+pub mod sync;
 pub mod tools;
 pub mod untrusted;
 pub mod watch;
@@ -138,6 +142,7 @@ pub struct Handsoff {
     pub proofs: proof::Proofs,
     pub browser_profiles: agent_profiles::ProfileAssignments,
     pub steps: steps::Steps,
+    pub sync: sync::Sync,
     fills: Mutex<HashMap<u32, PageFills>>,
 }
 
@@ -170,9 +175,17 @@ impl Handsoff {
             proofs: proof::Proofs::open(store.clone()),
             browser_profiles: agent_profiles::ProfileAssignments::open(store.clone()),
             steps: steps::Steps::open(store.clone()),
+            sync: sync::Sync::open(store.clone()),
             store,
             fills: Mutex::new(HashMap::new()),
         }
+        .with_sync_device()
+    }
+
+    /// With device sync on, watches made on other computers are left to them from the start.
+    fn with_sync_device(self) -> Self {
+        self.watches.set_me(self.sync.device_if_on());
+        self
     }
 
     /// The errand an agent session works for, so errand-scoped rules and budgets apply. Agents

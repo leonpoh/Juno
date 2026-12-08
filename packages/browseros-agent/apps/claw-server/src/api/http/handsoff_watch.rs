@@ -27,6 +27,11 @@ pub(crate) async fn run_due_watches(state: &AppState) {
     let now = now_ms();
     // Calendar reminders share this minute tick, so the runtime keeps a single Juno timer.
     remind_calendar(state, now).await;
+    // Device sync rides the same tick: take the other computers' changes, write ours.
+    let report = handsoff.sync_devices().await;
+    for problem in &report.problems {
+        tracing::debug!(%problem, "device sync");
+    }
     let due = handsoff.watches.due(now, PER_TICK).await;
     if due.is_empty() {
         return;

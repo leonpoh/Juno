@@ -61,6 +61,9 @@ pub struct Watch {
     #[serde(default)]
     pub hits: u32,
     pub created_ms: i64,
+    /// The computer that runs this watch, once device sync is on; the others only show it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
     #[serde(default)]
     seen_lines: Vec<String>,
     #[serde(default)]
@@ -92,6 +95,8 @@ struct Saved {
 pub struct Watches {
     store: JsonStore,
     state: Mutex<Saved>,
+    /// This computer's sync id; set when device sync is on.
+    me: std::sync::Mutex<Option<String>>,
 }
 
 /// What an agent asks to watch.
@@ -124,6 +129,35 @@ impl Watches {
         Self {
             store,
             state: Mutex::new(saved),
+            me: std::sync::Mutex::new(None),
+        }
+    }
+
+    fn me(&self) -> Option<String> {
+        self.me.lock().ok().and_then(|me| me.clone())
+    }
+
+    pub fn set_me(&self, device: Option<String>) {
+        if let Ok(mut me) = self.me.lock() {
+            *me = device;
+        }
+    }
+
+    /// Device sync is on: new watches run here, and watches from other computers are left to
+    /// them. Unowned watches made before sync was on are claimed by this computer.
+    pub async fn set_device(&self, device: Option<String>) {
+        self.set_me(device.clone());
+        let Some(device) = device else { return };
+        let mut state = self.state.lock().await;
+        let mut changed = false;
+        for watch in &mut state.watches {
+            if watch.device.is_none() {
+                watch.device = Some(device.clone());
+                changed = true;
+            }
+        }
+        if changed {
+            self.save(&state);
         }
     }
 
@@ -185,6 +219,7 @@ impl Watches {
             created_ms: now,
             seen_lines: Vec::new(),
             found_before: false,
+            device: self.me(),
         };
         state.watches.push(watch.clone());
         self.save(&state);
@@ -220,10 +255,12 @@ impl Watches {
         if changed {
             self.save(&state);
         }
+        let me = self.me();
         let mut due: Vec<Watch> = state
             .watches
             .iter()
             .filter(|watch| watch.active && watch.next_ms <= now)
+            .filter(|watch| watch.device.is_none() || watch.device == me)
             .cloned()
             .collect();
         due.sort_by_key(|watch| watch.next_ms);
@@ -332,6 +369,23 @@ impl Watches {
             .iter()
             .filter(|(owner, _)| owner.to_lowercase() == lower)
             .count()
+    }
+}
+
+
+/// Device sync (`sync.rs`): the whole document out, and a merged one back in.
+impl Watches {
+    /// Only the watches travel; hits wait for an agent on the computer that found them.
+    pub(super) async fn sync_export(&self) -> serde_json::Value {
+        serde_json::to_value(&self.state.lock().await.watches).unwrap_or_default()
+    }
+
+    pub(super) async fn sync_import(&self, value: serde_json::Value) -> anyhow::Result<()> {
+        let watches: Vec<Watch> = serde_json::from_value(value)?;
+        let mut state = self.state.lock().await;
+        state.watches = watches;
+        self.save(&state);
+        Ok(())
     }
 }
 

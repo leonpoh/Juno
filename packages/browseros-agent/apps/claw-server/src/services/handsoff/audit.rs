@@ -46,6 +46,8 @@ pub enum AuditEvent {
     CalendarHold,
     /// The person asked for an irreversible step to be undone.
     UndoAsked,
+    /// Changes made on the person's other computer were merged in.
+    DeviceSync,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

@@ -502,6 +502,22 @@ impl Accounts {
     }
 }
 
+
+/// Device sync (`sync.rs`): the whole document out, and a merged one back in.
+impl Accounts {
+    pub(super) async fn sync_export(&self) -> serde_json::Value {
+        serde_json::to_value(&*self.state.lock().await).unwrap_or_default()
+    }
+
+    pub(super) async fn sync_import(&self, value: serde_json::Value) -> anyhow::Result<()> {
+        let next: Registry = serde_json::from_value(value)?;
+        let mut state = self.state.lock().await;
+        self.save(&next);
+        *state = next;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

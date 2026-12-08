@@ -161,6 +161,22 @@ impl Memory {
     }
 }
 
+
+/// Device sync (`sync.rs`): the whole document out, and a merged one back in.
+impl Memory {
+    pub(super) async fn sync_export(&self) -> serde_json::Value {
+        serde_json::to_value(&*self.notes.lock().await).unwrap_or_default()
+    }
+
+    pub(super) async fn sync_import(&self, value: serde_json::Value) -> anyhow::Result<()> {
+        let next: Vec<Note> = serde_json::from_value(value)?;
+        let mut notes = self.notes.lock().await;
+        self.save(&next);
+        *notes = next;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
