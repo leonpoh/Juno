@@ -21,84 +21,104 @@ paths below against the current code before building.
 5. **Secrets never reach the model.** The password manager fills them.
 6. **Fewer, better applications.** Quality over volume; no mass-apply.
 7. **Local and private by default.** Everything runs on your computer.
+8. **Show, don't tell.** When the person is needed, the browser and the agent show them in the
+   page what to do (the exact button spotlit, a pointer, a short guide), instead of writing
+   instructions. Every feature below says how it shows you.
 
 ## 1. Mission control: knowing what every agent is doing
 
 The core of the product.
 
-| Feature | What it does | Status |
-| --- | --- | --- |
-| Mission control home | One card per errand: goal, progress, sub-agents, needs-you count, time and token spend. Sorted by what needs you (needs me, working, done) | New |
-| Ask inbox | Every question and approval from all agents in one queue, grouped by kind ("5 applications ready to submit"). Approve all, edit or decline | New |
-| Glance wall | Live thumbnails of every agent's page, colour-coded, with a one-line status; click to take over | New |
-| Agent detail | Plain-words step timeline, data used, sites touched, budget left; redirect, pause or take over | Extends cockpit |
-| Structured status | Sub-agents report goal, step, progress, blocker and next ask as data, not free text, so the UI can render it | New |
-| Intent, not clicks | Each agent shows its current step in words ("Filling in Grab's Workday application, page 3 of 6"); raw clicks one level down | New |
-| Interruption budget | No notification unless something needs you; a digest otherwise; a cap on asks per errand per day | New |
-| Trust dial | Per agent and per site, from "show me every submit" to more autonomy as it proves reliable | New |
-| Always interruptible | Pause, redirect or take over any agent in one click; one button stops them all | Extends cockpit |
-| Budgets per errand | Time, token and action limits stop a stuck agent looping | New |
-| Cross-agent dedupe | A shared ledger stops two sub-agents doing the same job (e.g. applying to one role found on two sites) | New |
-| Proof one click away | Every status links to the live page, the timeline, and exactly what was typed and sent | Extends replay and audit log |
+| Feature | What it does | How it shows you | Status |
+| --- | --- | --- | --- |
+| Mission control home | One card per errand: goal, progress, sub-agents, needs-you count, time and token spend. Sorted by what needs you (needs me, working, done) | Each card shows a live thumbnail of the agent's page with the step it's on, not just a status word | New |
+| Ask inbox | Every question and approval from all agents in one queue, grouped by kind ("5 applications ready to submit"). Approve all, edit or decline | Each item opens the held tab at the exact button, field or check, spotlit, with the guide panel ready | New |
+| Glance wall | Live thumbnails of every agent's page, colour-coded, with a one-line status; click to take over | Thumbnails mark where the agent is about to click; hover shows the pointer | New |
+| Agent detail | Plain-words step timeline, data used, sites touched, budget left; redirect, pause or take over | Timeline lines are linked to the page: hover lights up the element each step touched | Extends cockpit |
+| Structured status | Sub-agents report goal, step, progress, blocker and next ask as data, not free text, so the UI can render it | The blocker is shown as a spotlit element on the page, not described in text | New |
+| Intent, not clicks | Each agent shows its current step in words ("Filling in Grab's Workday application, page 3 of 6"); raw clicks one level down | The step words sit beside a pointer on the page, so words and action match | New |
+| Interruption budget | No notification unless something needs you; a digest otherwise; a cap on asks per errand per day | Batched asks open as one guided walk-through, step by step | New |
+| Trust dial | Per agent and per site, from "show me every submit" to more autonomy as it proves reliable | Before raising trust, shows the last few runs as replays so the person sees what they're trusting | New |
+| Always interruptible | Pause, redirect or take over any agent in one click; one button stops them all | Clicking or typing in an agent tab pauses it and shows Hand back in the page | Extends cockpit |
+| Budgets per errand | Time, token and action limits stop a stuck agent looping | When a budget runs out, shows where the agent stopped and what it would do next | New |
+| Cross-agent dedupe | A shared ledger stops two sub-agents doing the same job (e.g. applying to one role found on two sites) | Shows both matching jobs side by side with the one being kept marked | New |
+| Proof one click away | Every status links to the live page, the timeline, and exactly what was typed and sent | Show me: replays the agent's steps on the page, each click marked where it landed | Extends replay and audit log |
 
 ## 2. Permission ledger: one place for all permissions
 
-| Feature | What it does | Status |
-| --- | --- | --- |
-| Standing rules | Allowed sites, ask-first actions, never actions; scoped to all sites, a site or an errand | New (M1) |
-| Enforced approval gate | Covers act, run, evaluate_in_page, navigate and raw CDP; held actions run only after approval | New (M1) |
-| Irreversible-action classifier | Tells a "Pay" or "Submit" click from a "Next" click | New (M1) |
-| Approval cards | Plain words, the values that matter, what can't be undone; Approve, Decline, Take over | New (M1) |
-| Ledger screen | Every grant in one list: agent or errand, site, data items, accounts, spending, expiry. Revoke in one click | New |
-| Data scopes | Sensitivity per profile field: share freely, share per site, always ask, never share | New |
-| Time scopes | Grants tied to an errand and expiring with it ("job hunt can read employer emails until 31 Jan") | New |
-| Spending limits | Per errand and per day; above the limit, always ask | New (M5) |
-| Audit log | Every request, decision, rule match and refusal, with who decided | Extends audit log (M1) |
+| Feature | What it does | How it shows you | Status |
+| --- | --- | --- | --- |
+| Standing rules | Allowed sites, ask-first actions, never actions; scoped to all sites, a site or an errand | A new rule is shown on the page it affects: "On this site, I'll always ask before this button" | New (M1) |
+| Enforced approval gate | Covers act, run, evaluate_in_page, navigate and raw CDP; held actions run only after approval | A held action shows the exact element, spotlit, with what pressing it will do | New (M1) |
+| Irreversible-action classifier | Tells a "Pay" or "Submit" click from a "Next" click | Irreversible buttons get a visible marker in the page while the agent works | New (M1) |
+| Approval cards | Plain words, the values that matter, what can't be undone; Approve, Decline, Take over | Open into the page: the filled form or checkout, the button to be pressed spotlit | New (M1) |
+| Ledger screen | Every grant in one list: agent or errand, site, data items, accounts, spending, expiry. Revoke in one click | Each grant links to a replay of when it was used | New |
+| Data scopes | Sensitivity per profile field: share freely, share per site, always ask, never share | Shows which fields on a page a value would go into before it's shared | New |
+| Time scopes | Grants tied to an errand and expiring with it ("job hunt can read employer emails until 31 Jan") | Shows the errand timeline with the grant's end date on it | New |
+| Spending limits | Per errand and per day; above the limit, always ask | Payment approvals show the checkout with the total and saved card highlighted, and what's left of the limit | New (M5) |
+| Audit log | Every request, decision, rule match and refusal, with who decided | Every entry links to the page moment it happened (replay) | Extends audit log (M1) |
 
 ## 3. Profile and answer bank
 
-| Feature | What it does | Status |
-| --- | --- | --- |
-| Local profile | CV versions, work history, education, skills, right to work, notice period, links; local and encrypted | New |
-| Answer bank | The first time a new question appears ("Willing to relocate?"), the agent asks once, saves it and reuses it | New |
-| Drafted, never invented | Free-text answers are drafted for approval; agents never assert a fact not in the profile or bank | New |
-| Read-back | Every filled value is read back and checked against the profile | New |
+| Feature | What it does | How it shows you | Status |
+| --- | --- | --- | --- |
+| Local profile | CV versions, work history, education, skills, right to work, notice period, links; local and encrypted | Shows which page fields each profile value filled | New |
+| Answer bank | The first time a new question appears ("Willing to relocate?"), the agent asks once, saves it and reuses it | New questions are asked in place: the field is spotlit with the question beside it | New |
+| Drafted, never invented | Free-text answers are drafted for approval; agents never assert a fact not in the profile or bank | Each filled field is tagged in the page with its source: profile, saved answer or new draft | New |
+| Read-back | Every filled value is read back and checked against the profile | Mismatches are spotlit on the page with the expected value beside them | New |
 
 ## 4. Accounts and inbox, end to end
 
-| Feature | What it does | Status |
-| --- | --- | --- |
-| One-tap sign-up | Prefer Google, Apple or passkey; otherwise alias + generated password + one approval | New (M2) |
-| Email aliases | One alias per site or employer through your provider | New (M2) |
-| Account registry | Site, login, when and why created, what was shared, status | New (M2) |
-| Scoped inbox access | Pick up verification links with consent; route recruiter emails to the right application | New |
-| Self-updating tracker | Applied, assessment, interview, rejected, ghosted, updated from email; follow-ups and calendar holds offered as asks | New |
-| Clean-up errands | Unsubscribe, cancel, request deletion, retire alias | New (M5) |
-| Guardrails | One real person; no fake identities or throwaway numbers; CAPTCHAs and one-time codes go to you; sign-up caps per errand, visible on the ledger | New |
+| Feature | What it does | How it shows you | Status |
+| --- | --- | --- | --- |
+| One-tap sign-up | Prefer Google, Apple or passkey; otherwise alias + generated password + one approval | The pointer walks to the Google, Apple or passkey button; the guide waits on each screen | New (M2) |
+| Email aliases | One alias per site or employer through your provider | Shows the alias in the email field before the form is sent | New (M2) |
+| Account registry | Site, login, when and why created, what was shared, status | Each account links to a replay of how it was made | New (M2) |
+| Scoped inbox access | Pick up verification links with consent; route recruiter emails to the right application | Shows the email and the link it will open before using it | New |
+| Self-updating tracker | Applied, assessment, interview, rejected, ghosted, updated from email; follow-ups and calendar holds offered as asks | Each status change links to the email that caused it | New |
+| Clean-up errands | Unsubscribe, cancel, request deletion, retire alias | Walks the person to the site's own cancel or delete button when the site needs a human | New (M5) |
+| Guardrails | One real person; no fake identities or throwaway numbers; CAPTCHAs and one-time codes go to you; sign-up caps per errand, visible on the ledger | A CAPTCHA or code opens the tab at that box, spotlit, with one line: "Do this; I'll carry on after" | New |
 
 ## 5. Job applications: fewer, better
 
-| Feature | What it does | Status |
-| --- | --- | --- |
-| Fit scoring and shortlist | The agent proposes a shortlist with reasons; you approve the list | New |
-| Job pipeline board | Shortlisted, drafting, ready for review, submitted, interview, closed | New |
-| Application review card | Job description on the left, tailored CV and answers on the right; profile facts marked, new text highlighted; one tap approves | New |
-| Tailored CV and cover note | Drafted from your real experience per role | New |
-| Pacing and caps | Sensible per-day limits; prefer employers' own careers pages over aggregators | New |
-| Submitted copy | Exact answers and files of every application kept locally as proof | New |
-| Scam check | Flags fake postings before any sensitive field is shared | New |
-| ATS recipes | Verified recipes for Workday, Greenhouse, Lever, Ashby, iCIMS, SmartRecruiters, SuccessFactors | New (M3) |
+| Feature | What it does | How it shows you | Status |
+| --- | --- | --- | --- |
+| Fit scoring and shortlist | The agent proposes a shortlist with reasons; you approve the list | Reasons point to the lines of the job post they come from, highlighted | New |
+| Job pipeline board | Shortlisted, drafting, ready for review, submitted, interview, closed | Each card opens the application page as the agent left it | New |
+| Application review card | Job description on the left, tailored CV and answers on the right; profile facts marked, new text highlighted; one tap approves | Guided review: steps through only the new answers in the real form, then lands on Submit | New |
+| Tailored CV and cover note | Drafted from your real experience per role | Shows what changed against the base CV, line by line | New |
+| Pacing and caps | Sensible per-day limits; prefer employers' own careers pages over aggregators | Shows the day's plan, which roles today and which wait | New |
+| Submitted copy | Exact answers and files of every application kept locally as proof | Shows the form exactly as submitted, not a text summary | New |
+| Scam check | Flags fake postings before any sensitive field is shared | Highlights the parts of the posting that look wrong | New |
+| ATS recipes | Verified recipes for Workday, Greenhouse, Lever, Ashby, iCIMS, SmartRecruiters, SuccessFactors | Recipes replay as a visible walk-through the person can watch once before trusting | New (M3) |
 
 ## 6. Page tools and reliability
 
-| Feature | What it does | Status |
-| --- | --- | --- |
-| Page tools | Forms become typed tools (`page_tools`, `use_tool`); WebMCP mapped when present | New (M3) |
-| Widget handlers | Dropdowns, search-as-you-type, date pickers, uploads, linked fields, with a fallback ladder | New (M3) |
-| Site recipes | Saved per site, verified against the live page, repaired or discarded; never skip approvals | New (M3) |
-| Sensitive-value masking | Personal data masked in snapshots, reads and screenshots before the model sees them | New (M4) |
-| Phone approvals | Approvals over an end-to-end encrypted relay (only the approval, never the page) | New (M4) |
-| Long-running errands | Survive restarts and resume where they left off, independent of any one MCP session | New |
+| Feature | What it does | How it shows you | Status |
+| --- | --- | --- | --- |
+| Page tools | Forms become typed tools (`page_tools`, `use_tool`); WebMCP mapped when present | Shows the form fields the tool will fill, outlined on the page | New (M3) |
+| Widget handlers | Dropdowns, search-as-you-type, date pickers, uploads, linked fields, with a fallback ladder | When a widget fails, the guide shows the person the one control to set by hand | New (M3) |
+| Site recipes | Saved per site, verified against the live page, repaired or discarded; never skip approvals | A repaired recipe shows the changed step on the page before it's saved | New (M3) |
+| Sensitive-value masking | Personal data masked in snapshots, reads and screenshots before the model sees them | Shows the person which parts were masked, blurred in the preview the model got | New (M4) |
+| Phone approvals | Approvals over an end-to-end encrypted relay (only the approval, never the page) | Shows a picture of the spotlit button with the approval; Approve presses it | New (M4) |
+| Long-running errands | Survive restarts and resume where they left off, independent of any one MCP session | On resume, shows where it picked up: the tab at the step it left off | New |
+
+## 7. Show, don't tell: browser and agent in sync
+
+Shared by every feature above. Design: [how a person manages agents in the browser](https://claude.ai/artifact/F1ViQskxa2UiHocbU71dtn).
+
+| Feature | What it does | How it shows you | Status |
+| --- | --- | --- | --- |
+| Deep-linked asks | Every Do, Approve and Answer item is tied to a tab and the exact element on it | Tapping the item opens that tab, scrolls to the element and spotlights it | New |
+| Held tab | While an item waits, the agent can't scroll, reload or navigate that tab | The tab shows "Waiting for you" and the element stays where the item says | Extends `page_hold/` |
+| Done detection | Juno notices when the person has done the step (check passed, signed in, button clicked) | The item clears itself and the agent resumes; no "I'm done" button | Extends `help.rs` |
+| Guide panel | A small panel docked beside the tab: "Step 1 of 2", one sentence, Back and Skip | Never covers the element it points at | New |
+| Pointer | A visible pointer moves to the element before the agent asks or acts | For allowed steps, shows where the agent is about to click so the person can stop it | New |
+| Show me | Replays the agent's recent steps on the page | Each click marked where it landed | Extends replay |
+| Linked log | Each activity line is tied to the element it touched | Hover a line to light up that spot in the page | Extends cockpit |
+| Take over and hand back | Clicking or typing in an agent tab pauses the agent at once | The tab shows Hand back; the agent carries on from the person's edits | Extends `page_hold/` |
+| Learn once | After the person does a step by hand, offer "Let the agent do this next time" where rules allow | Saves a rule; never offered for human checks or payments | New |
+| No dead ends | Errors never end in text like "blocked by the site" | The page as it stands, the blocking element spotlit, and what happens once it's cleared | New |
 
 ## Already in BrowserOS (reuse, don't rebuild)
 
@@ -124,7 +144,7 @@ The core of the product.
 
 ## First slice (jobs MVP)
 
-1. Mission control, ask inbox and application review card, on top of the cockpit. Prototype the screens first.
+1. Mission control, ask inbox and application review card, on top of the cockpit, with deep-linked asks and the guide panel (section 7). Prototype the screens first.
 2. Profile and answer bank, local and encrypted.
 3. Consent layer (M1) plus data and time scopes.
 4. Recipes for Greenhouse, Lever and Workday, with sign-up, alias and registry (M2).
