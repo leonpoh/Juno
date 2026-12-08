@@ -93,7 +93,6 @@ function AgentRow({ agent }: { agent: AgentView }) {
     agent.limits.perDay ? String(agent.limits.perDay) : '',
   )
   const allowance = agent.allowanceToday
-  const share = allowance ? Math.min(1, agent.tokensToday / allowance) : 0
   const status = agent.removed
     ? 'Removed'
     : agent.paused
@@ -149,38 +148,7 @@ function AgentRow({ agent }: { agent: AgentView }) {
           </Link>
         </p>
       )}
-      <div className="mt-3 grid gap-1">
-        <div className="flex flex-wrap items-baseline gap-2 text-sm">
-          <span className="font-medium tabular-nums">
-            {formatTokens(agent.tokensToday)}
-          </span>
-          <span className="text-muted-foreground">
-            tokens today
-            {allowance ? ` of ${formatTokens(allowance)}` : ', no limit'}
-          </span>
-          {agent.unmeteredToday > 0 && (
-            <span className="text-muted-foreground text-xs">
-              + {formatTokens(agent.unmeteredToday)} on a subscription (not
-              metered here)
-            </span>
-          )}
-        </div>
-        {allowance ? (
-          <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-            <div
-              className={cn(
-                'h-full rounded-full transition-all',
-                share >= 1
-                  ? 'bg-rose-500'
-                  : share > 0.8
-                    ? 'bg-amber-500'
-                    : 'bg-sky-500',
-              )}
-              style={{ width: `${share * 100}%` }}
-            />
-          </div>
-        ) : null}
-      </div>
+      <TokenUse agent={agent} />
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {agent.removed ? (
           <Button size="sm" variant="outline" onClick={() => act('restore')}>
@@ -247,5 +215,45 @@ function AgentRow({ agent }: { agent: AgentView }) {
         </form>
       )}
     </article>
+  )
+}
+
+/** Tokens today against the allowance in force (the tightest along the tree). */
+function TokenUse({ agent }: { agent: AgentView }) {
+  const allowance = agent.allowanceToday
+  const share = allowance ? Math.min(1, agent.tokensToday / allowance) : 0
+  return (
+    <div className="mt-3 grid gap-1">
+      <div className="flex flex-wrap items-baseline gap-2 text-sm">
+        <span className="font-medium tabular-nums">
+          {formatTokens(agent.tokensToday)}
+        </span>
+        <span className="text-muted-foreground">
+          tokens today
+          {allowance ? ` of ${formatTokens(allowance)}` : ', no limit'}
+        </span>
+        {agent.unmeteredToday > 0 && (
+          <span className="text-muted-foreground text-xs">
+            + {formatTokens(agent.unmeteredToday)} on a subscription (not
+            metered here)
+          </span>
+        )}
+      </div>
+      {allowance ? (
+        <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+          <div
+            className={cn(
+              'h-full rounded-full transition-all',
+              share >= 1
+                ? 'bg-rose-500'
+                : share > 0.8
+                  ? 'bg-amber-500'
+                  : 'bg-sky-500',
+            )}
+            style={{ width: `${share * 100}%` }}
+          />
+        </div>
+      ) : null}
+    </div>
   )
 }

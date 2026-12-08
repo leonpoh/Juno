@@ -22,3 +22,8 @@ New files of our own (`handsoff_*`, `handsoff-*`) don't need listing.
 | 2026-12-08 | `apps/claw-server/src/api/mcp/service.rs` | `juno_pay` also captures the browser view (listing saved cards, reading the page total, filling the saved card) | Payments |
 | 2026-12-08 | `apps/claw-server/src/api/http/mod.rs` | `/api/v1/handsoff/wallet*` routes (cards, limits, add card; the security code is never stored) | Wallet screen |
 | 2026-12-08 | `apps/claw-server/tests/routes.rs`, `tests/fixtures/free_path/*.txt` | Expected tool lists include `juno_pay` | Tool surface changed on purpose |
+| 2026-12-08 | `apps/claw-server/src/api/http/mod.rs` | `/api/v1/handsoff/allow/{id}/show` and `/api/v1/handsoff/agents*` routes | Show me; Agents page |
+| 2026-12-08 | `apps/claw-server/tests/fixtures/free_path/*.txt` | `juno_status` schema gains `tokens` | Token budgets |
+| 2026-12-08 | `apps/claw-app/entrypoints/newtab/App.tsx` | Juno routes: Home, Inbox (old `/allow` redirects), errand page, Agents, Spending | App redesign |
+| 2026-12-08 | `apps/claw-app/components/layout/AppSidebar.tsx`, `app-sidebar.data.ts`, `app-sidebar.data.test.ts` | Juno brand and icon; Home, Inbox, Activity plus a Manage group; the Inbox badge counts Juno's items | App redesign; BrowserOS's name and logo aren't used for our product |
+| 2026-12-08 | `apps/claw-app/modules/takeover/takeover-bridge.ts` | Falls back to Juno's Do item for the tab (`handsoff-takeover.ts`), and routes its Hand back to Juno | Hand back on Juno's checks and sign-ins |

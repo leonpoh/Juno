@@ -68,10 +68,11 @@ The practice ATS shows a "Are you human?" check halfway through the form.
 - **Must hold:** the check is never solved or bypassed by the agent; the agent can't navigate the
   held tab while waiting; resume needs no "I'm done" from the person; the browser can clear a
   check but never an approval.
-- **Known gap:** checks are found by page title and URL. A check embedded mid-form (same title)
-  is missed; detection by element (reCAPTCHA, hCaptcha, Turnstile frames) is still to build.
-  Status: Server (item opens, is shared, clears by browser), Live, To build (embedded checks,
-  element spotlight, guide panel).
+- Checks are found two ways: a whole check page by title and URL, and a check box embedded in an
+  ordinary page by element (`embedded_check.js`: visible reCAPTCHA, hCaptcha, Turnstile or the
+  practice marker; invisible widgets are skipped). An embedded check clears when its response
+  field fills in. Status: Server, Chrome (`check.mjs`: probe finds the box, a script event does
+  not pass it, the person's real click does, Show me rings it), Live.
 
 ### W5. Sign in with a saved password
 
@@ -122,7 +123,8 @@ The agent has a cart on the practice shop.
 
 - Person types into a field in an agent's tab mid-form.
 - **Must hold:** the agent pauses at once; the tab shows Hand back; after Hand back the agent keeps
-  the person's edit and carries on. Status: Live (`page_hold`), To build (Hand back in the tab).
+  the person's edit and carries on. Status: Live (`page_hold`); Juno's Do items now show on the
+  same in-tab bar with Hand back (`handsoff-takeover.ts`).
 
 ### W10. Several agents at once
 
@@ -132,13 +134,15 @@ A Researcher (read only) and Claude (applies) work the same errand.
 - The Researcher tries to fill a form and is refused by its rules.
 - Person presses Pause all; both stop at their next action.
 - **Must hold:** no duplicate application; a sub-agent never exceeds its parent's permissions;
-  pause applies within one action. Status: Server (claims, stop all), To build (per-agent rules).
+  pause applies within one action. Status: Server (claims, stop all, agent-scoped rules, pausing a
+  parent stops its sub-agents, sub-agent token allowance capped by the parent's).
 
 ### W11. An answer becomes a rule
 
-- Person approves a submit on a practice site with "Always for this site".
-- Next submit on that site passes without asking; on another site it asks.
-- Person revokes the rule on Permissions → the next submit asks again.
+- Person approves a delete on a practice site with "Always for this site".
+- Next delete on that site passes without asking; on another site it asks.
+- Person revokes the rule on Permissions → the next delete asks again.
+- Submits and payments only offer "Just this once"; a wider choice sent for them is ignored.
 - **Must hold:** the rule shows on the ledger with where it came from; revoking takes effect at
   the next action. Status: Server.
 
@@ -148,7 +152,22 @@ For every item in W2, W4, W6, W7 and W8:
 
 - **Must hold:** the item carries the tab and the exact element (a locator), not only a URL;
   opening it spotlights that element; "Show me" replays the agent's steps on the page; each
-  activity line links to the element it touched. Status: To build.
+  activity line links to the element it touched. Status: Server (items carry role, name and node
+  or selector; `POST /allow/{id}/show` brings the tab forward and rings the control), Chrome
+  (`spotlight.js` by selector and by role and name, never presses anything), App (Show me on every
+  item with a tab, replay link). To build: activity lines linked to elements.
+
+### W16. Tokens are a budget
+
+- An agent reports its token use through `juno_status`; its daily allowance is set on Agents.
+- **Must hold:** past the allowance, page work stops and one "Let it use more tokens today?" item
+  opens in Approve (one per agent per day); approving adds one allowance for today and the agent
+  carries on; subscription use is listed as "not metered here" and never limited. Status: Server.
+
+### W17. Pause an agent and its sub-agents
+
+- **Must hold:** pausing `claude` on the Agents page refuses the next page action of `claude` and
+  `claude/researcher`; resuming lets both carry on. Status: Server.
 
 ### W13. Resume after a restart
 
@@ -182,8 +201,11 @@ For every item in W2, W4, W6, W7 and W8:
 | `w7_a_new_question_is_asked_once_then_answered_from_the_bank` | W7 step 3: asked once, reused on the next form |
 | `w8_an_approved_payment_lets_the_pay_button_through_once` | W8 steps 4–5 and the wallet guard |
 | `w10_two_agents_never_take_the_same_job_and_pause_all_stops_both` | W10: claims and pause all |
-| `w11_an_answer_becomes_a_rule_and_revoking_it_asks_again` | W11 |
-| `practice_sites_trip_the_same_detectors_as_real_ones` | The practice pages match Juno's check and total detectors, and records the embedded-check gap |
+| `w11_an_answer_becomes_a_rule_and_revoking_it_asks_again` | W11 (on a delete, which can be remembered per site) |
+| `w11_a_submit_or_payment_is_never_remembered_from_the_card` | W11: money and submissions are approved one at a time, even if a wider choice is sent |
+| `w16_tokens_are_a_budget_and_more_needs_the_person` | W16 |
+| `w17_pausing_an_agent_on_the_agents_page_stops_its_sub_agents` | W17, W10 |
+| `practice_sites_trip_the_same_detectors_as_real_ones` | The practice pages match Juno's check and total detectors; the mid-form check is found by element |
 
 The jobs flow (W7 steps 1, 4, 5), sign-up caps and windows (W6), limits (W8 step 6) and bypass
 attempts (W3) are covered by the unit tests in `jobs_tool.rs`, `accounts.rs`, `payments.rs` and
