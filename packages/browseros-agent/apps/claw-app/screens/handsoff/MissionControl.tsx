@@ -12,10 +12,10 @@
 
 import { Hand, Inbox, OctagonX, Pause, Play, Send } from 'lucide-react'
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { Page } from '@/components/layout/Page'
 import { PageHeader } from '@/components/layout/PageHeader'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { apiBaseUrl } from '@/modules/api/client'
@@ -37,6 +37,7 @@ export function MissionControl() {
   useHandsoffLive()
   const mission = useMission()
   const stopAll = useStopAll()
+  const navigate = useNavigate()
   const errands = mission.data?.errands ?? []
   const open = errands.filter((e) => e.status !== 'done')
   const done = errands.filter((e) => e.status === 'done')
@@ -48,11 +49,9 @@ export function MissionControl() {
         lede="Every errand and what it needs from you. Agents ask here, never in an error."
         actions={
           <div className="flex items-center gap-2">
-            <Link
-              to="/allow"
-              className={buttonVariants({
-                variant: needsYou > 0 ? 'default' : 'outline',
-              })}
+            <Button
+              variant={needsYou > 0 ? 'default' : 'outline'}
+              onClick={() => navigate('/allow')}
             >
               <Inbox />
               Allow inbox
@@ -61,7 +60,7 @@ export function MissionControl() {
                   {needsYou}
                 </span>
               )}
-            </Link>
+            </Button>
             <Button
               variant="destructive"
               disabled={open.length === 0 || stopAll.isPending}

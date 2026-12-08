@@ -48,6 +48,24 @@ pub fn detect(title: &str, url: &str, status: Option<u64>) -> Option<ItemKind> {
 /// A friendly name for a site: "boards.greenhouse.io" -> "Greenhouse".
 #[must_use]
 pub fn site_name(site: &str) -> String {
+    // Job sites are named by the system people know them by, not their host.
+    const KNOWN: [(&str, &str); 9] = [
+        ("myworkdayjobs.com", "Workday"),
+        ("workday.com", "Workday"),
+        ("greenhouse.io", "Greenhouse"),
+        ("lever.co", "Lever"),
+        ("ashbyhq.com", "Ashby"),
+        ("icims.com", "iCIMS"),
+        ("smartrecruiters.com", "SmartRecruiters"),
+        ("successfactors.com", "SuccessFactors"),
+        ("linkedin.com", "LinkedIn"),
+    ];
+    if let Some((_, name)) = KNOWN
+        .iter()
+        .find(|(host, _)| super::store::site_matches(host, site))
+    {
+        return (*name).to_string();
+    }
     let parts: Vec<&str> = site.split('.').collect();
     let core = if parts.len() >= 2 {
         // "co.uk"-style endings keep the part before them.
@@ -174,7 +192,7 @@ mod tests {
             headline(ItemKind::Check, "boards.greenhouse.io"),
             "Greenhouse wants to check you're human"
         );
-        assert_eq!(site_name("myworkdayjobs.com"), "Myworkdayjobs");
+        assert_eq!(site_name("grab.wd3.myworkdayjobs.com"), "Workday");
         assert_eq!(site_name("jobs.example.co.uk"), "Example");
     }
 }
