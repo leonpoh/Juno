@@ -617,7 +617,7 @@ pub(super) async fn add_wallet_card(
                 Json(json!({"error": failure.message, "code": failure.code})),
             )
         })?;
-    let mut record = AuditRecord::new(
+    let record = AuditRecord::new(
         AuditEvent::PaymentChanged,
         format!(
             "Card {} ·· {} saved in the browser",

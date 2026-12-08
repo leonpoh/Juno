@@ -18,3 +18,7 @@ New files of our own (`handsoff_*`, `handsoff-*`) don't need listing.
 | 2026-12-08 | `apps/claw-server/src/api/mcp/service.rs` | Juno tools that touch pages (`juno_accounts`, `juno_page_tools`, `juno_use_tool`) capture the session's browser view (same admission as browser tools) and pass it to the handsoff tool call | Page tools, and saving a generated password without the agent seeing it |
 | 2026-12-08 | `apps/claw-server/src/api/http/mod.rs` | `/api/v1/handsoff/accounts*` routes | Accounts screen |
 | 2026-12-08 | `apps/claw-server/src/api/http/mod.rs` | `/api/v1/handsoff/jobs*` routes | Jobs board and review card |
+| 2026-12-08 | `apps/claw-server/src/api/mcp/guards/handsoff_gate.rs` (ours) hooked on BrowserOS's `payment_cards` tool and its `tool:payment_cards` script primitive | Agents can't add cards or type card numbers; a saved-card fill passes only inside an approved payment | Payments |
+| 2026-12-08 | `apps/claw-server/src/api/mcp/service.rs` | `juno_pay` also captures the browser view (listing saved cards, reading the page total, filling the saved card) | Payments |
+| 2026-12-08 | `apps/claw-server/src/api/http/mod.rs` | `/api/v1/handsoff/wallet*` routes (cards, limits, add card; the security code is never stored) | Wallet screen |
+| 2026-12-08 | `apps/claw-server/tests/routes.rs`, `tests/fixtures/free_path/*.txt` | Expected tool lists include `juno_pay` | Tool surface changed on purpose |
