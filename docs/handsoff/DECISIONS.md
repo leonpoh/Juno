@@ -2,6 +2,10 @@
 
 Newest first. Each entry says what and why.
 
+## 2026-12-08
+
+- **No dead-end errors; one central Allow inbox.** Bot checks, sign-ins, permissions, approvals and new questions from every agent go into one queue instead of surfacing as failures like "Cloudflare blocked you". The person does their part in one click and the agent resumes by itself. Checks are handed to the person, never solved by software; upstream's paid solver backends stay off. Spec: `ALLOW_INBOX.md`.
+
 ## 2026-12-07
 
 - **Fork BrowserOS and add our hands-off layer.** BrowserOS already provides an agent browser (snapshot, act with settled diffs, run scripts, human help, native password and payment handling, per-agent tab groups, replay). What it lacks is trust and hand-off: rules the person sets, approvals the browser enforces, accounts, pages turned into tools. Forking saves months.
