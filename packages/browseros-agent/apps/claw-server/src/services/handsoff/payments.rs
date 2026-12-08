@@ -15,6 +15,10 @@
 //! a card it typed itself, and can fill a saved card only inside an approved payment's window
 //! (enforced in the gate, see `wallet_guard`). Payment history is sealed with the profile's key.
 
+// Amounts are minor units written as dollars_cents (`42_90` is S$42.90), so the grouping is
+// deliberate.
+#![allow(clippy::inconsistent_digit_grouping)]
+
 use super::{
     allow::LabelledValue,
     profile::{load_or_create_key, open, seal},
@@ -155,7 +159,7 @@ pub fn total_on_page(page_text: &str, amount: i64) -> bool {
         let digits = whole.to_string();
         let mut out = String::new();
         for (i, c) in digits.chars().enumerate() {
-            if i > 0 && (digits.len() - i) % 3 == 0 {
+            if i > 0 && (digits.len() - i).is_multiple_of(3) {
                 out.push(',');
             }
             out.push(c);
@@ -482,9 +486,12 @@ mod tests {
             payments.check_limits(60_00, "SGD", Some("e1"), now).await,
             Ok(())
         );
-        let mut limits = Limits::default();
-        limits.per_errand = 100_00;
-        payments.set_limits(limits).await;
+        payments
+            .set_limits(Limits {
+                per_errand: 100_00,
+                ..Limits::default()
+            })
+            .await;
         assert!(matches!(
             payments.check_limits(20_00, "SGD", Some("e1"), now).await,
             Err(LimitRefusal::PerErrand { .. })
