@@ -1,0 +1,119 @@
+/**
+ * @license
+ * Copyright 2026 Juno contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * Pure helpers for Juno's screens: wording, colours and ordering, kept apart from React so they
+ * are easy to test. The rule they serve: any agent's status can be read in under five seconds.
+ */
+
+import type {
+  AllowItem,
+  ErrandCard,
+  ErrandStatus,
+  ItemKind,
+  Rule,
+  Scope,
+} from './handsoff.types'
+
+/** Status colour classes. One colour per status word, everywhere. */
+export const STATUS_TONE: Record<ErrandStatus, string> = {
+  needs_you:
+    'bg-amber-500/15 text-amber-700 dark:text-amber-300 ring-amber-500/40',
+  working: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 ring-sky-500/40',
+  parked: 'bg-zinc-500/15 text-zinc-700 dark:text-zinc-300 ring-zinc-500/40',
+  stopped: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 ring-rose-500/40',
+  done: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 ring-emerald-500/40',
+}
+
+export const KIND_LABEL: Record<ItemKind, string> = {
+  approve: 'Approvals',
+  check: 'Checks',
+  sign_in: 'Sign-ins',
+  permission: 'Permissions',
+  answer: 'Questions',
+  access: 'Sites to open yourself',
+  other: 'Other',
+}
+
+/** "3 min ago", "just now", "2 h ago". */
+export function ago(ms: number, now = Date.now()): string {
+  const seconds = Math.max(0, Math.round((now - ms) / 1000))
+  if (seconds < 45) return 'just now'
+  const minutes = Math.round(seconds / 60)
+  if (minutes < 60) return `${minutes} min ago`
+  const hours = Math.round(minutes / 60)
+  if (hours < 48) return `${hours} h ago`
+  return `${Math.round(hours / 24)} days ago`
+}
+
+/** "4 of 10" or nothing, for an errand's overall progress across its agents. */
+export function errandProgress(
+  card: ErrandCard,
+): { done: number; total: number } | null {
+  let done = 0
+  let total = 0
+  for (const agent of card.agents) {
+    if (agent.progress && agent.progress.total > 0) {
+      done += agent.progress.done
+      total += agent.progress.total
+    }
+  }
+  return total > 0 ? { done, total } : null
+}
+
+/** Budget left as a share of the tighter of the two limits, 0 to 1. */
+export function budgetLeft(card: ErrandCard): number {
+  const actions = 1 - card.actionsUsed / Math.max(1, card.budget.maxActions)
+  const minutes = 1 - card.minutesUsed / Math.max(1, card.budget.maxMinutes)
+  return Math.max(0, Math.min(1, Math.min(actions, minutes)))
+}
+
+/** The main button's words for an item, with the batch form for a group. */
+export function mainActionLabel(item: AllowItem): string {
+  return item.mainAction || 'Open'
+}
+
+export function batchLabel(kind: ItemKind, count: number): string {
+  if (kind === 'approve') return `Approve all ${count}`
+  if (kind === 'permission') return `Allow all ${count}`
+  return `Do all ${count}`
+}
+
+/** Plain words for where a rule applies. */
+export function scopeLabel(scope: Scope): string {
+  switch (scope.type) {
+    case 'all':
+      return 'All sites'
+    case 'site':
+      return scope.site
+    case 'errand':
+      return `Errand ${scope.errand.slice(-6)}`
+  }
+}
+
+export const EFFECT_LABEL: Record<Rule['effect'], string> = {
+  allow: 'Allowed',
+  ask: 'Ask me first',
+  never: 'Never',
+}
+
+/** Rules ordered as the ledger shows them: never, then the person's, then remembered, then defaults. */
+export function sortRules(rules: Rule[]): Rule[] {
+  const rank = (rule: Rule) =>
+    rule.effect === 'never'
+      ? 0
+      : rule.source === 'person'
+        ? 1
+        : rule.source === 'remembered'
+          ? 2
+          : 3
+  return [...rules].sort(
+    (a, b) => rank(a) - rank(b) || b.createdMs - a.createdMs,
+  )
+}
+
+/** Words that must never reach a headline the person sees (ALLOW_INBOX.md). */
+export function isCalmHeadline(text: string): boolean {
+  return !/\b(error|failed|blocked)\b/i.test(text)
+}

@@ -1,0 +1,162 @@
+/**
+ * @license
+ * Copyright 2026 Juno contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * Data hooks for Juno's screens. They call claw-server's `/api/v1/handsoff/*` routes on the
+ * same base URL the rest of the cockpit uses, and re-read whenever the server's change stream
+ * (`/api/v1/handsoff/events`) says the Allow inbox moved, so a held agent's card appears the
+ * moment it is held. Mission control also polls every few seconds, because agents' status
+ * reports do not go through the inbox.
+ */
+
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
+import { resolveApiBaseUrl } from '@/modules/api/client'
+import type {
+  AllowInbox,
+  AuditRecord,
+  ItemDecision,
+  Mission,
+  Rule,
+  RuleKind,
+  Vault,
+} from './handsoff.types'
+
+const KEY = ['handsoff'] as const
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const base = await resolveApiBaseUrl()
+  const response = await fetch(`${base}/api/v1/handsoff${path}`, {
+    ...init,
+    headers: { 'content-type': 'application/json', ...init?.headers },
+  })
+  if (!response.ok) {
+    throw new Error(`Juno API ${path}: ${response.status}`)
+  }
+  if (response.status === 204) return undefined as T
+  return (await response.json()) as T
+}
+
+/** Re-reads every hands-off query when the server says the inbox changed. */
+export function useHandsoffLive() {
+  const client = useQueryClient()
+  useEffect(() => {
+    let source: EventSource | null = null
+    let cancelled = false
+    void resolveApiBaseUrl().then((base) => {
+      if (cancelled || typeof EventSource === 'undefined') return
+      source = new EventSource(`${base}/api/v1/handsoff/events`)
+      source.addEventListener('allow', () => {
+        void client.invalidateQueries({ queryKey: KEY })
+      })
+    })
+    return () => {
+      cancelled = true
+      source?.close()
+    }
+  }, [client])
+}
+
+export function useMission() {
+  return useQuery({
+    queryKey: [...KEY, 'mission'],
+    queryFn: () => call<Mission>('/mission'),
+    refetchInterval: 4000,
+  })
+}
+
+export function useAllowInbox() {
+  return useQuery({
+    queryKey: [...KEY, 'allow'],
+    queryFn: () => call<AllowInbox>('/allow'),
+    refetchInterval: 5000,
+  })
+}
+
+export function useRules() {
+  return useQuery({
+    queryKey: [...KEY, 'rules'],
+    queryFn: () => call<{ rules: Rule[]; kinds: RuleKind[] }>('/rules'),
+  })
+}
+
+export function useConsentAudit(limit = 200) {
+  return useQuery({
+    queryKey: [...KEY, 'audit', limit],
+    queryFn: () => call<{ records: AuditRecord[] }>(`/audit?limit=${limit}`),
+  })
+}
+
+export function useVault() {
+  return useQuery({
+    queryKey: [...KEY, 'profile'],
+    queryFn: () => call<Vault>('/profile'),
+  })
+}
+
+function useHandsoffMutation<V>(fn: (vars: V) => Promise<unknown>) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: fn,
+    onSettled: () => client.invalidateQueries({ queryKey: KEY }),
+  })
+}
+
+export function useDecide() {
+  return useHandsoffMutation(
+    ({ id, decision }: { id: string; decision: ItemDecision }) =>
+      call(`/allow/${encodeURIComponent(id)}`, {
+        method: 'POST',
+        body: JSON.stringify(decision),
+      }),
+  )
+}
+
+export function useDecideBatch() {
+  return useHandsoffMutation(
+    ({ ids, decision }: { ids: string[]; decision: ItemDecision }) =>
+      call('/allow/batch', {
+        method: 'POST',
+        body: JSON.stringify({ ids, ...decision }),
+      }),
+  )
+}
+
+export function useErrandAction() {
+  return useHandsoffMutation(
+    (body: {
+      id: string
+      action: 'pause' | 'resume' | 'stop' | 'redirect' | 'budget'
+      redirect?: string
+      maxActions?: number
+      maxMinutes?: number
+    }) =>
+      call(`/errands/${encodeURIComponent(body.id)}`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+  )
+}
+
+export function useStopAll() {
+  return useHandsoffMutation(() => call('/stop-all', { method: 'POST' }))
+}
+
+export function useSaveRule() {
+  return useHandsoffMutation((rule: Partial<Rule>) =>
+    call('/rules', { method: 'POST', body: JSON.stringify(rule) }),
+  )
+}
+
+export function useRevokeRule() {
+  return useHandsoffMutation((id: string) =>
+    call(`/rules/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  )
+}
+
+export function useSaveVault() {
+  return useHandsoffMutation((vault: Vault) =>
+    call('/profile', { method: 'PUT', body: JSON.stringify(vault) }),
+  )
+}

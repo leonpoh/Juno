@@ -9,10 +9,14 @@ import {
   Bookmark,
   History,
   House,
+  Inbox,
   type LucideIcon,
+  MonitorPlay,
   Plug,
   Settings,
+  ShieldCheck,
   Sparkles,
+  UserRound,
 } from 'lucide-react'
 import type { AnimatedBadgeStatus } from '@/components/motion/animated-badge'
 import { isCardTrial } from '@/modules/plan/trial.helpers'
@@ -25,7 +29,11 @@ export interface NavItem {
 
 /** Daily destinations, in the order people use them. */
 export const primaryNavItems: NavItem[] = [
-  { name: 'Home', to: '/', icon: House },
+  { name: 'Mission control', to: '/', icon: House },
+  { name: 'Allow inbox', to: '/allow', icon: Inbox },
+  { name: 'Live tabs', to: '/cockpit', icon: MonitorPlay },
+  { name: 'Permissions', to: '/permissions', icon: ShieldCheck },
+  { name: 'Profile', to: '/profile', icon: UserRound },
   { name: 'Skills', to: '/skills', icon: Bookmark },
   { name: 'Connected agents', to: '/mcp', icon: Plug },
   { name: 'History', to: '/audit', icon: History },

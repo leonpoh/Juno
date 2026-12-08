@@ -9,9 +9,13 @@ import {
 import { pageKeyFor } from './PageTransition'
 
 describe('primaryNavItems', () => {
-  it('lists Skills right after Home', () => {
+  it("lists Juno's screens first, then BrowserOS's", () => {
     expect(primaryNavItems.map((item) => item.name)).toEqual([
-      'Home',
+      'Mission control',
+      'Allow inbox',
+      'Live tabs',
+      'Permissions',
+      'Profile',
       'Skills',
       'Connected agents',
       'History',

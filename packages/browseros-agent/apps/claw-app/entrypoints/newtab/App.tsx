@@ -6,6 +6,10 @@ import { Page } from '@/components/layout/Page'
 import { Analytics } from '@/modules/analytics/Analytics'
 import { Audit } from '@/screens/audit/Audit'
 import { Cockpit } from '@/screens/cockpit/Cockpit'
+import { AllowInbox } from '@/screens/handsoff/AllowInbox'
+import { MissionControl } from '@/screens/handsoff/MissionControl'
+import { Permissions } from '@/screens/handsoff/Permissions'
+import { Profile } from '@/screens/handsoff/Profile'
 import { Mcp } from '@/screens/mcp/Mcp'
 import { Pro } from '@/screens/pro/Pro'
 import { Settings } from '@/screens/settings/Settings'
@@ -20,7 +24,12 @@ export function App() {
       <Analytics />
       <Routes>
         <Route element={<AppLayout />}>
-          <Route path="/" element={<Cockpit />} />
+          {/* Juno: mission control is home; BrowserOS's cockpit stays one click away. */}
+          <Route path="/" element={<MissionControl />} />
+          <Route path="/cockpit" element={<Cockpit />} />
+          <Route path="/allow" element={<AllowInbox />} />
+          <Route path="/permissions" element={<Permissions />} />
+          <Route path="/profile" element={<Profile />} />
           <Route path="/mcp" element={<Mcp />} />
           <Route
             path="/diagnostics"
