@@ -433,3 +433,22 @@ export interface SettingChange {
   why?: string
   undone: boolean
 }
+
+/** A page (or a plain reminder) Juno checks for an agent, without the agent polling. */
+export interface Watch {
+  id: string
+  agent: string
+  errand?: string
+  what: string
+  url?: string
+  site?: string
+  lookFor?: string
+  everyMinutes: number
+  nextMs: number
+  untilMs?: number
+  active: boolean
+  lastCheckedMs?: number
+  problem?: string
+  hits: number
+  createdMs: number
+}

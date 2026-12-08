@@ -35,3 +35,6 @@ New files of our own (`handsoff_*`, `handsoff-*`) don't need listing.
 | 2026-12-08 | `apps/claw-server/tests/routes.rs`, `tests/fixtures/free_path/*.txt` | Expect `juno_files` in the tool list | Files |
 | 2026-12-08 | `apps/claw-server/src/api/http/mod.rs` | `/api/v1/handsoff/*` restricted to Juno's app origin (like the plan routes); `/settings/changes` and `/settings/{id}/undo` routes | Agents can't approve or change settings through a web page |
 | 2026-12-08 | `apps/claw-server/tests/routes.rs`, `tests/fixtures/free_path/*.txt` | Expect `juno_settings`; new test that web pages get 403 from Juno's API | Settings with approval |
+| 2026-12-08 | `apps/claw-server/src/runtime.rs` | A `juno watches` background task, ticking every minute | Watching |
+| 2026-12-08 | `apps/claw-server/src/api/http/mod.rs` | `handsoff_watch` module; `/api/v1/handsoff/watches` and `/watches/{id}` routes | Watching |
+| 2026-12-08 | `apps/claw-server/tests/routes.rs`, `tests/fixtures/free_path/*.txt` | Expect `juno_watch` | Watching |

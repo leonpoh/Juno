@@ -29,6 +29,8 @@
 //!  juno_settings ─► settings: any setting (rules, limits, allowances, site permissions) changes
 //!                     only from the person's Approve card, logged with its undo. Agents are refused
 //!                     on Juno's, extension and browser-internal pages (settings::protected_page).
+//!  juno_watch ─► watch::Watches (watches.json): Juno checks pages and clocks in a background tab
+//!                     (api/handsoff_watch_runner.rs), no model involved; only news becomes a hit.
 //!  inbox items carry the exact control (ItemTarget) ─► spotlight ("Show me" in the live tab).
 //! ```
 //!
@@ -67,6 +69,8 @@ pub mod spotlight;
 pub mod store;
 pub mod tools;
 pub mod untrusted;
+pub mod watch;
+mod watch_tool;
 #[cfg(test)]
 mod workflows;
 
@@ -109,6 +113,7 @@ pub struct Handsoff {
     pub mail: mail::Mail,
     pub files: files::Files,
     pub settings: settings::Settings,
+    pub watches: watch::Watches,
     fills: Mutex<HashMap<u32, PageFills>>,
 }
 
@@ -135,6 +140,7 @@ impl Handsoff {
             mail: mail::Mail::default(),
             files: files::Files::open(store.clone()),
             settings: settings::Settings::open(store.clone()),
+            watches: watch::Watches::open(store.clone()),
             store,
             fills: Mutex::new(HashMap::new()),
         }

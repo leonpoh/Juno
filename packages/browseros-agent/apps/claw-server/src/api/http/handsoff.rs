@@ -389,6 +389,33 @@ pub(super) async fn accounts(State(state): State<AppState>) -> Json<Value> {
     Json(serde_json::to_value(state.handsoff.accounts.registry().await).unwrap_or(Value::Null))
 }
 
+/// GET /api/v1/handsoff/watches: pages and reminders Juno keeps for agents.
+pub(super) async fn watches(State(state): State<AppState>) -> Json<Value> {
+    Json(json!({"watches": state.handsoff.watches.list().await}))
+}
+
+#[derive(Deserialize)]
+pub(super) struct WatchChange {
+    active: bool,
+}
+
+/// POST /api/v1/handsoff/watches/{id}: the person stops or restarts a watch.
+pub(super) async fn watch_change(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(change): Json<WatchChange>,
+) -> (StatusCode, Json<Value>) {
+    match state
+        .handsoff
+        .watches
+        .set_active(&id, change.active, None)
+        .await
+    {
+        Some(watch) => (StatusCode::OK, Json(json!({"watch": watch}))),
+        None => (StatusCode::NOT_FOUND, Json(json!({"error": "no_watch"}))),
+    }
+}
+
 /// GET /api/v1/handsoff/settings/changes: settings agents changed with the person's approval.
 pub(super) async fn setting_changes(State(state): State<AppState>) -> Json<Value> {
     let mut changes = state.handsoff.settings.log().await;

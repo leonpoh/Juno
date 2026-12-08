@@ -25,6 +25,7 @@ mod cockpit;
 mod connections;
 mod feedback;
 mod handsoff;
+pub(crate) mod handsoff_watch;
 mod help_events;
 mod live;
 mod plan;
@@ -105,6 +106,11 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route(
             "/api/v1/handsoff/settings/changes",
             get(handsoff::setting_changes),
+        )
+        .route("/api/v1/handsoff/watches", get(handsoff::watches))
+        .route(
+            "/api/v1/handsoff/watches/{id}",
+            post(handsoff::watch_change),
         )
         .route(
             "/api/v1/handsoff/settings/{id}/undo",

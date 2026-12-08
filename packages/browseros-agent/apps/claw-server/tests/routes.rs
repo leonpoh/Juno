@@ -439,7 +439,10 @@ async fn juno_approvals_and_settings_answer_only_junos_app() -> anyhow::Result<(
         "GET",
         "/api/v1/handsoff/settings/changes",
         None,
-        &[("origin", "chrome-extension://pjimfkbpehlcllblajnpfamdfjhhlgkc")],
+        &[(
+            "origin",
+            "chrome-extension://pjimfkbpehlcllblajnpfamdfjhhlgkc",
+        )],
     )
     .await?;
     assert_eq!(status, StatusCode::OK);
@@ -596,6 +599,7 @@ async fn mcp_initialize_list_guard_audit_and_delete() -> anyhow::Result<()> {
         "juno_mail",
         "juno_files",
         "juno_settings",
+        "juno_watch",
     ];
     assert_eq!(listed, expected);
 

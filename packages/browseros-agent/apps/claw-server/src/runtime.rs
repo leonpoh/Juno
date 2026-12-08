@@ -107,6 +107,26 @@ impl AppRuntime {
                 }),
             },
             BackgroundTask {
+                // Juno: due watches are checked in background tabs, a few a minute.
+                name: "juno watches",
+                handle: tokio::spawn({
+                    let state = state.clone();
+                    let cancel = shutdown.child_token();
+                    async move {
+                        let mut ticker = tokio::time::interval(Duration::from_secs(60));
+                        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                        loop {
+                            tokio::select! {
+                                () = cancel.cancelled() => return,
+                                _ = ticker.tick() => {
+                                    crate::api::http::handsoff_watch::run_due_watches(&state).await;
+                                }
+                            }
+                        }
+                    }
+                }),
+            },
+            BackgroundTask {
                 name: "audit retention sweeper",
                 handle: tokio::spawn({
                     let state = state.clone();

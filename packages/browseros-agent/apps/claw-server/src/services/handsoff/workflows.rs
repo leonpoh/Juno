@@ -910,3 +910,72 @@ async fn w21_an_agent_changes_a_setting_only_with_the_persons_ok_and_it_can_be_u
     assert_eq!(declined["status"], "declined");
     assert_eq!(juno.payments.ledger().await.limits.per_day, before);
 }
+
+#[tokio::test]
+async fn w22_juno_watches_a_job_board_so_the_agent_does_not_poll() {
+    let (_dir, juno) = juno();
+    const BOARD: &str = "https://careers.practice.test/jobs";
+
+    // 1. The agent asks Juno to watch; the person is told, and nothing waits on them.
+    let added = agent(
+        &juno,
+        "s1",
+        tools::WATCH_TOOL,
+        json!({"action": "add", "what": "New product roles at Practice Co.", "url": BOARD, "lookFor": "Product Manager", "everyMinutes": 30}),
+    )
+    .await;
+    let id = added["id"].as_str().unwrap_or_default().to_string();
+    assert!(
+        juno.inbox
+            .items()
+            .await
+            .iter()
+            .any(|item| item.kind == ItemKind::Update
+                && item.headline == "Claude is watching: New product roles at Practice Co.")
+    );
+    assert_eq!(juno.inbox.needs_you_count().await, 0);
+
+    // 2. Juno's runner looks (no model): nothing yet, then the role appears.
+    let now = now_ms();
+    assert_eq!(juno.watches.due(now, 3).await.len(), 1);
+    assert!(
+        juno.watches
+            .checked(&id, Some("Open roles\nDesigner, Growth"), now)
+            .await
+            .is_none()
+    );
+    assert!(juno.watches.due(now + 60_000, 3).await.is_empty());
+    let later = now + 31 * 60_000;
+    assert_eq!(juno.watches.due(later, 3).await.len(), 1);
+    let hit = juno
+        .watches
+        .checked(
+            &id,
+            Some("Open roles\nDesigner, Growth\nSenior Product Manager, Payments"),
+            later,
+        )
+        .await
+        .unwrap_or_else(|| panic!("the new role is a hit"));
+    assert_eq!(hit.excerpt, "Senior Product Manager, Payments");
+
+    // 3. The agent learns it from its next status report, and collects it once.
+    let status = agent(
+        &juno,
+        "s1",
+        tools::STATUS_TOOL,
+        json!({"goal": "Find roles", "step": "Waiting for new roles"}),
+    )
+    .await;
+    assert_eq!(status["watchHits"], 1);
+    let hits = agent(&juno, "s1", tools::WATCH_TOOL, json!({"action": "hits"})).await;
+    assert_eq!(
+        hits["hits"][0]["excerpt"],
+        "Senior Product Manager, Payments"
+    );
+    let again = agent(&juno, "s1", tools::WATCH_TOOL, json!({"action": "hits"})).await;
+    assert_eq!(again["hits"].as_array().map(Vec::len), Some(0));
+
+    // 4. The person stops it; it isn't checked again.
+    juno.watches.set_active(&id, false, None).await;
+    assert!(juno.watches.due(later + 120 * 60_000, 3).await.is_empty());
+}

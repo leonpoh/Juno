@@ -33,6 +33,7 @@ import type {
   SpendingLimits,
   Vault,
   Wallet,
+  Watch,
 } from './handsoff.types'
 
 const KEY = ['handsoff'] as const
@@ -168,6 +169,25 @@ export function useSaveRule() {
 export function useRevokeRule() {
   return useHandsoffMutation((id: string) =>
     call(`/rules/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  )
+}
+
+/** Pages and reminders Juno keeps for agents. Polled, since watches tick in the background. */
+export function useWatches() {
+  return useQuery({
+    queryKey: [...KEY, 'watches'],
+    queryFn: () => call<{ watches: Watch[] }>('/watches'),
+    refetchInterval: 30_000,
+  })
+}
+
+export function useWatchChange() {
+  return useHandsoffMutation(
+    ({ id, active }: { id: string; active: boolean }) =>
+      call(`/watches/${encodeURIComponent(id)}`, {
+        method: 'POST',
+        body: JSON.stringify({ active }),
+      }),
   )
 }
 

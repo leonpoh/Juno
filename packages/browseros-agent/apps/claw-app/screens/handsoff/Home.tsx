@@ -46,6 +46,7 @@ import {
 import type { AgentStatus, ErrandCard } from '@/modules/handsoff/handsoff.types'
 import { ItemCard } from './Inbox'
 import { StatusPill } from './StatusPill'
+import { Watching } from './Watching'
 
 export function Home() {
   useHandsoffLive()
@@ -99,6 +100,7 @@ export function Home() {
         ))}
       </section>
       <LooseJobs errands={errands} />
+      <Watching />
       {open.some((e) => e.agents.length > 0) && <GlanceWall errands={open} />}
       {done.length > 0 && (
         <section aria-label="Done" className="mt-8 grid gap-3">

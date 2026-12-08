@@ -28,6 +28,7 @@ pub use super::mail_tool::{CODE_TOOL, MAIL_TOOL};
 pub use super::page_tools_tool::{PAGE_TOOLS_TOOL, USE_TOOL_TOOL};
 pub use super::pay_tool::PAY_TOOL;
 pub use super::settings_tool::SETTINGS_TOOL;
+pub use super::watch_tool::WATCH_TOOL;
 
 const ASK_WAIT: Duration = Duration::from_secs(20);
 
@@ -160,6 +161,7 @@ pub fn tools() -> Vec<Tool> {
     .chain(super::mail_tool::definitions())
     .chain(std::iter::once(super::files_tool::definition()))
     .chain(std::iter::once(super::settings_tool::definition()))
+    .chain(std::iter::once(super::watch_tool::definition()))
     .collect()
 }
 
@@ -181,6 +183,7 @@ pub fn is_tool(name: &str) -> bool {
             | MAIL_TOOL
             | FILES_TOOL
             | SETTINGS_TOOL
+            | WATCH_TOOL
     )
 }
 
@@ -244,6 +247,7 @@ pub async fn call(
             super::page_tools_tool::call(handsoff, session, agent, name, args, browser).await
         }
         FILES_TOOL => super::files_tool::call(handsoff, session, agent, args).await,
+        WATCH_TOOL => super::watch_tool::call(handsoff, session, agent, args).await,
         SETTINGS_TOOL => super::settings_tool::call(handsoff, session, agent, args, browser).await,
         CODE_TOOL | MAIL_TOOL => {
             super::mail_tool::call(handsoff, session, agent, name, args, browser).await
@@ -320,10 +324,12 @@ async fn status(handsoff: &Handsoff, session: &str, agent: &str, args: &Value) -
         (Some(standing), "working") if standing.over => "over_token_budget",
         (_, state) => state,
     };
+    let watch_hits = handsoff.watches.waiting_hits(agent).await;
     text(
         json!({
             "errand": errand.id,
             "state": state,
+            "watchHits": watch_hits,
             "tokens": tokens.as_ref().map(|standing| json!({
                 "usedToday": standing.used_today,
                 "allowanceToday": standing.allowance,
@@ -341,6 +347,7 @@ async fn status(handsoff: &Handsoff, session: &str, agent: &str, args: &Value) -
                 "Today's token allowance is used up. Juno asked the person for more in the Allow inbox; stop page work and check back later."
             }
             (_, Some(_)) => "The person redirected this errand: follow the redirect.",
+            _ if watch_hits > 0 => "Noted. Your watches found something new: call juno_watch hits.",
             _ => "Noted.",
         },
     )

@@ -202,6 +202,13 @@ For every item in W2, W4, W6, W7 and W8:
   Undo puts it back (and can't be done twice); a declined change changes nothing; web pages get
   403 from Juno's API. Status: Server.
 
+### W22. Juno watches a job board
+
+- The agent asks Juno to watch the practice job board for "Product Manager" every 30 minutes.
+- **Must hold:** the person is told once (an Update, not on the badge); Juno's look finds nothing
+  until the role appears, then makes exactly one hit; the agent hears of it in `juno_status` and
+  collects it once; a stopped watch isn't checked again. Status: Server (runner live: To run).
+
 ### W13. Resume after a restart
 
 - Quit Juno mid-errand (during drafting) and start it again.
@@ -242,6 +249,7 @@ For every item in W2, W4, W6, W7 and W8:
 | `w19_a_code_reply_and_email_go_through_juno_never_the_model` | W19 |
 | `w20_a_tailored_cover_letter_is_previewed_before_upload_and_nothing_else_leaves` | W20 |
 | `w21_an_agent_changes_a_setting_only_with_the_persons_ok_and_it_can_be_undone` | W21 |
+| `w22_juno_watches_a_job_board_so_the_agent_does_not_poll` | W22 |
 | `juno_approvals_and_settings_answer_only_junos_app` (tests/routes.rs) | W21 |
 | `practice_sites_trip_the_same_detectors_as_real_ones` | The practice pages match Juno's check and total detectors; the mid-form check is found by element |
 
