@@ -1,0 +1,27 @@
+<!doctype html><html><head><title>Job Application for PM at Acme</title></head><body>
+<h2>Apply for this Job</h2>
+<form id="application_form">
+<label for="first_name">First Name *</label><input id="first_name" name="first_name" required>
+<label for="last_name">Last Name *</label><input id="last_name" name="last_name" required>
+<label for="email">Email *</label><input id="email" type="email" required>
+<label for="phone">Phone</label><input id="phone" type="tel">
+<label for="resume">Resume/CV</label><input id="resume" type="file" style="display:none">
+<label for="pw">Password</label><input id="pw" type="password">
+<label for="auth">Are you legally authorized to work in Singapore?</label>
+<select id="auth"><option value="">Please select</option><option value="1">Yes</option><option value="0">No</option></select>
+<fieldset><legend>How did you hear about us?</legend>
+<label><input type="radio" name="src" value="li"> LinkedIn</label>
+<label><input type="radio" name="src" value="fr"> A friend</label></fieldset>
+<label><input type="checkbox" id="consent"> I agree to the privacy notice</label>
+<label for="school">School</label>
+<input id="school" role="combobox" aria-autocomplete="list" autocomplete="off">
+<ul id="school_list" role="listbox"></ul>
+<label for="start">Earliest start date</label><input id="start" type="date">
+<button type="submit">Submit Application</button>
+</form>
+<script>
+const schools=['National University of Singapore','Nanyang Technological University','Singapore Management University'];
+const inp=document.getElementById('school'), list=document.getElementById('school_list');
+let tracked='';
+inp.addEventListener('input',()=>{ list.innerHTML=''; schools.filter(s=>s.toLowerCase().includes(inp.value.toLowerCase().split(' ')[0])).forEach(s=>{const li=document.createElement('li');li.setAttribute('role','option');li.textContent=s;li.addEventListener('mousedown',()=>{inp.value=s;list.innerHTML='';});list.appendChild(li);});});
+</script></body></html>

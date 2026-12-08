@@ -1633,9 +1633,9 @@ impl ServerHandler for ClawMcpService {
                 .call_request_human_help(&started, &raw_args, context.ct.clone())
                 .await)
         } else if is_handsoff {
-            // Only juno_accounts touches the browser (saving a generated password), so only it
-            // captures the session's view, through the same admission as every browser tool.
-            let view = if request.name == crate::services::handsoff::tools::ACCOUNTS_TOOL {
+            // Juno tools that touch pages (page tools, saving a generated password) capture the
+            // session's view through the same admission as every browser tool; the rest don't.
+            let view = if crate::services::handsoff::tools::needs_browser(&request.name) {
                 let binding = self
                     .state
                     .targets

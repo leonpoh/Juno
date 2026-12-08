@@ -22,13 +22,14 @@ pub const CLAIM_TOOL: &str = "juno_claim";
 pub const DONE_TOOL: &str = "juno_done";
 pub const PROFILE_TOOL: &str = "juno_profile";
 pub use super::accounts_tool::ACCOUNTS_TOOL;
+pub use super::page_tools_tool::{PAGE_TOOLS_TOOL, USE_TOOL_TOOL};
 
 const ASK_WAIT: Duration = Duration::from_secs(20);
 
 const STATUS_DESCRIPTION: &str = "Report what you are doing to the person's mission control, as data. Call it when you start an errand, at each meaningful step (not every click), and when blocked. `step` is intent in plain words, e.g. \"Filling in Grab's Workday application, page 3 of 6\". Returns your errand id, any redirect from the person, and your remaining budget. If it says paused or stopped, stop page work.";
 const ASK_DESCRIPTION: &str = "Ask the person for something through Juno's Allow inbox instead of reporting an error or guessing: an answer to a new question (kind \"answer\"), a sign-in (\"sign_in\"), permission to use a site or data (\"permission\"), a check (\"check\"), or a site that refuses you (\"access\"). Never invent facts about the person: ask. Waits up to 20 s; if still waiting, call again with the returned requestId. Carry on with other work meanwhile if you can.";
 const CLAIM_DESCRIPTION: &str = "Claim a job in the shared ledger before starting it, so two agents never do the same thing (e.g. apply to one role found on two sites). `key` names the job, e.g. \"Acme | Software Engineer | Singapore\". If someone else holds it, skip it.";
-const PROFILE_DESCRIPTION: &str = "The person's own facts, from their local profile and answer bank. Use it for every value you fill about them; never invent one. action \"get\": fields by name (fullName, email, phone, location, linkedin, github, portfolio, rightToWork, noticePeriod, salaryExpectation, workHistory, education, skills, cvs); fields that need the person's OK open an Allow item and come back as \"awaiting_person\". action \"answer\": the saved answer to a form question; a new question is asked once in the Allow inbox and saved. action \"check\": read-back before submitting, lists any value not backed by the profile.";
+const PROFILE_DESCRIPTION: &str = "The person's own facts, from their local profile and answer bank. Use it for every value you fill about them; never invent one. action \"get\": fields by name (fullName, firstName, lastName, email, phone, location, linkedin, github, portfolio, rightToWork, noticePeriod, salaryExpectation, workHistory, education, skills, cvs); fields that need the person's OK open an Allow item and come back as \"awaiting_person\". action \"answer\": the saved answer to a form question; a new question is asked once in the Allow inbox and saved. action \"check\": read-back before submitting, lists any value not backed by the profile.";
 const DONE_DESCRIPTION: &str = "Finish your errand with a short summary and proof (confirmation numbers, links, what was sent). Shown on the errand's card as Done.";
 
 pub(super) fn schema(value: Value) -> rmcp::model::JsonObject {
@@ -141,14 +142,30 @@ pub fn tools() -> Vec<Tool> {
         ),
         super::accounts_tool::definition(),
     ]
+    .into_iter()
+    .chain(super::page_tools_tool::definitions())
+    .collect()
 }
 
 #[must_use]
 pub fn is_tool(name: &str) -> bool {
     matches!(
         name,
-        STATUS_TOOL | ASK_TOOL | CLAIM_TOOL | DONE_TOOL | PROFILE_TOOL | ACCOUNTS_TOOL
+        STATUS_TOOL
+            | ASK_TOOL
+            | CLAIM_TOOL
+            | DONE_TOOL
+            | PROFILE_TOOL
+            | ACCOUNTS_TOOL
+            | PAGE_TOOLS_TOOL
+            | USE_TOOL_TOOL
     )
+}
+
+/// Juno tools that read or fill pages, so the server captures the session's browser view.
+#[must_use]
+pub fn needs_browser(name: &str) -> bool {
+    matches!(name, ACCOUNTS_TOOL | PAGE_TOOLS_TOOL | USE_TOOL_TOOL)
 }
 
 #[must_use]
@@ -179,7 +196,7 @@ pub(super) fn str_arg(args: &Value, key: &str) -> Option<String> {
 }
 
 /// Runs one of Juno's tools for an agent session. `browser` is the session's captured view,
-/// present only for tools that touch the browser itself (`juno_accounts` saving a password).
+/// present only for tools that touch the browser (see [`needs_browser`]).
 pub async fn call(
     handsoff: &Handsoff,
     session: &str,
@@ -195,6 +212,9 @@ pub async fn call(
         DONE_TOOL => done(handsoff, session, args).await,
         PROFILE_TOOL => profile(handsoff, session, agent, args).await,
         ACCOUNTS_TOOL => super::accounts_tool::call(handsoff, session, agent, args, browser).await,
+        PAGE_TOOLS_TOOL | USE_TOOL_TOOL => {
+            super::page_tools_tool::call(handsoff, session, agent, name, args, browser).await
+        }
         _ => error(format!("Unknown Juno tool {name}")),
     }
 }
@@ -519,6 +539,21 @@ async fn profile(handsoff: &Handsoff, session: &str, agent: &str, args: &Value) 
                         shared.insert(field.clone(), json!(vault.profile.skills));
                         continue;
                     }
+                    // Forms split the name; the profile keeps one full name.
+                    "firstName" | "lastName" => {
+                        if let Some(full) = vault.profile.fields.get("fullName") {
+                            let mut parts = full.split_whitespace();
+                            let first = parts.next().unwrap_or_default().to_string();
+                            let rest = parts.collect::<Vec<_>>().join(" ");
+                            let value = if field == "firstName" { first } else { rest };
+                            if !value.is_empty() {
+                                shared.insert(field.clone(), json!(value));
+                                continue;
+                            }
+                        }
+                        missing.push(field.clone());
+                        continue;
+                    }
                     "cvs" => {
                         let cvs: Vec<Value> = vault
                             .profile
@@ -647,5 +682,25 @@ async fn profile(handsoff: &Handsoff, session: &str, agent: &str, args: &Value) 
             )
         }
         _ => error("juno_profile: action must be get, answer or check."),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::services::handsoff::store::JsonStore;
+
+    /// Every listed tool is routed: none falls through to "Unknown Juno tool".
+    #[tokio::test]
+    async fn every_listed_tool_is_dispatched() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let handsoff = Handsoff::with_store(JsonStore::at(dir.path().to_path_buf()));
+        for tool in tools() {
+            assert!(is_tool(&tool.name));
+            let result = call(&handsoff, "s1", "Claude", &tool.name, &json!({}), None).await;
+            let text = format!("{:?}", result.content);
+            assert!(!text.contains("Unknown Juno tool"), "{} is not routed", tool.name);
+        }
+        Ok(())
     }
 }

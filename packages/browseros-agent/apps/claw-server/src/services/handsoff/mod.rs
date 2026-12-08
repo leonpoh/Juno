@@ -31,6 +31,8 @@ pub mod checks;
 pub mod classify;
 pub mod gate;
 pub mod mission;
+pub mod page_tools;
+mod page_tools_tool;
 pub mod profile;
 pub mod rules;
 pub mod store;
@@ -40,6 +42,7 @@ use accounts::Accounts;
 use allow::AllowInbox;
 use audit::ConsentAudit;
 use mission::Mission;
+use page_tools::Recipes;
 use profile::ProfileStore;
 use rules::RuleStore;
 use std::{collections::HashMap, path::Path};
@@ -62,6 +65,7 @@ pub struct Handsoff {
     pub mission: Mission,
     pub profile: ProfileStore,
     pub accounts: Accounts,
+    pub recipes: Recipes,
     fills: Mutex<HashMap<u32, PageFills>>,
 }
 
@@ -80,6 +84,7 @@ impl Handsoff {
             mission: Mission::open(store.clone()),
             profile: ProfileStore::open(store.clone()),
             accounts: Accounts::open(store.clone()),
+            recipes: Recipes::open(store.clone()),
             store,
             fills: Mutex::new(HashMap::new()),
         }
