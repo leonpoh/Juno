@@ -91,11 +91,40 @@ fn str_arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
     args.get(key).and_then(Value::as_str)
 }
 
+/// Juno's rule for upstream's `payment_cards` tool: agents list cards, never add or type one, and
+/// fill a saved card only inside a payment the person approved. See `payments::wallet_guard`.
+async fn wallet(call: &ToolCall, args: &Value, page: Option<u32>) -> Result<(), String> {
+    let site = match (
+        call.page_snapshot.as_ref(),
+        call.browser_session.as_deref(),
+        page,
+    ) {
+        (Some(info), _, _) => crate::services::handsoff::store::site_of(&info.url),
+        (None, Some(browser), Some(page)) => browser
+            .pages
+            .get_info(PageId(page))
+            .await
+            .and_then(|info| crate::services::handsoff::store::site_of(&info.url)),
+        _ => None,
+    };
+    call.state
+        .handsoff
+        .payments
+        .wallet_guard(args, call.session_id.as_str(), site.as_deref())
+        .await
+}
+
 /// The dispatch guard. Builds a [`GateRequest`] from an MCP tool call and maps the outcome to the
 /// agent's result: a refusal is an error, a hold is a normal result carrying the request id.
 pub fn guard(call: &ToolCall) -> BoxFuture<'_, Option<ToolResult>> {
     Box::pin(async move {
         let tool = call.tool().name;
+        if tool == "payment_cards" {
+            return wallet(call, &call.raw_args, extract_page_id(call))
+                .await
+                .err()
+                .map(ToolResult::error);
+        }
         if !GATED_TOOLS.contains(&tool) {
             return None;
         }
@@ -190,6 +219,11 @@ pub async fn gate_primitive(
     args: &[Value],
     page: Option<u32>,
 ) -> Result<(), String> {
+    if method == "tool:payment_cards" {
+        let empty = Value::Null;
+        let tool_args = args.iter().find(|arg| arg.is_object()).unwrap_or(&empty);
+        return wallet(call, tool_args, page).await;
+    }
     let handsoff = &call.state.handsoff;
     let browser = call.browser_session.as_deref();
     let mut input = ActionInput {

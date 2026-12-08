@@ -24,6 +24,7 @@ pub const PROFILE_TOOL: &str = "juno_profile";
 pub use super::accounts_tool::ACCOUNTS_TOOL;
 pub use super::jobs_tool::JOBS_TOOL;
 pub use super::page_tools_tool::{PAGE_TOOLS_TOOL, USE_TOOL_TOOL};
+pub use super::pay_tool::PAY_TOOL;
 
 const ASK_WAIT: Duration = Duration::from_secs(20);
 
@@ -143,6 +144,7 @@ pub fn tools() -> Vec<Tool> {
         ),
         super::accounts_tool::definition(),
         super::jobs_tool::definition(),
+        super::pay_tool::definition(),
     ]
     .into_iter()
     .chain(super::page_tools_tool::definitions())
@@ -160,6 +162,7 @@ pub fn is_tool(name: &str) -> bool {
             | PROFILE_TOOL
             | ACCOUNTS_TOOL
             | JOBS_TOOL
+            | PAY_TOOL
             | PAGE_TOOLS_TOOL
             | USE_TOOL_TOOL
     )
@@ -168,7 +171,10 @@ pub fn is_tool(name: &str) -> bool {
 /// Juno tools that read or fill pages, so the server captures the session's browser view.
 #[must_use]
 pub fn needs_browser(name: &str) -> bool {
-    matches!(name, ACCOUNTS_TOOL | PAGE_TOOLS_TOOL | USE_TOOL_TOOL)
+    matches!(
+        name,
+        ACCOUNTS_TOOL | PAY_TOOL | PAGE_TOOLS_TOOL | USE_TOOL_TOOL
+    )
 }
 
 #[must_use]
@@ -216,6 +222,7 @@ pub async fn call(
         PROFILE_TOOL => profile(handsoff, session, agent, args).await,
         ACCOUNTS_TOOL => super::accounts_tool::call(handsoff, session, agent, args, browser).await,
         JOBS_TOOL => super::jobs_tool::call(handsoff, session, agent, args).await,
+        PAY_TOOL => super::pay_tool::call(handsoff, session, agent, args, browser).await,
         PAGE_TOOLS_TOOL | USE_TOOL_TOOL => {
             super::page_tools_tool::call(handsoff, session, agent, name, args, browser).await
         }

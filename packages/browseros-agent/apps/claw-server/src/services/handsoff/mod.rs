@@ -15,6 +15,8 @@
 //!                   lets the gate pass that site's "Create account" for the same session.
 //!  juno_jobs ─► Jobs (jobs.enc, sealed): shortlist card, review card; an approved review card
 //!               lets the gate pass that job's Submit for the same session.
+//!  juno_pay ─► Payments (payments.enc, sealed): limits, payment card, browser fills the saved card,
+//!              the gate lets the shop's pay button through once; payment_cards add/typed fill refused.
 //! ```
 //!
 //! Scripts (`run`) reach the same gate through `ScriptInnerCallHook::gate_primitive`, so there is
@@ -37,6 +39,8 @@ pub mod jobs_tool;
 pub mod mission;
 pub mod page_tools;
 mod page_tools_tool;
+mod pay_tool;
+pub mod payments;
 pub mod profile;
 pub mod rules;
 pub mod store;
@@ -48,6 +52,7 @@ use audit::ConsentAudit;
 use jobs::Jobs;
 use mission::Mission;
 use page_tools::Recipes;
+use payments::Payments;
 use profile::ProfileStore;
 use rules::RuleStore;
 use std::{collections::HashMap, path::Path};
@@ -72,6 +77,7 @@ pub struct Handsoff {
     pub accounts: Accounts,
     pub recipes: Recipes,
     pub jobs: Jobs,
+    pub payments: Payments,
     fills: Mutex<HashMap<u32, PageFills>>,
 }
 
@@ -92,6 +98,7 @@ impl Handsoff {
             accounts: Accounts::open(store.clone()),
             recipes: Recipes::open(store.clone()),
             jobs: Jobs::open(store.clone()),
+            payments: Payments::open(store.clone()),
             store,
             fills: Mutex::new(HashMap::new()),
         }

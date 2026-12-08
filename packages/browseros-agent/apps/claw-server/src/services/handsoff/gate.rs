@@ -183,6 +183,20 @@ pub async fn evaluate(handsoff: &Handsoff, request: GateRequest, wait: Duration)
                 handsoff.audit.record(&approved);
                 return GateOutcome::Proceed;
             }
+            // And a payment the person approved (juno_pay request) lets the shop's pay button
+            // through once for that session and site.
+            if kind == ActionKind::Pay
+                && let Some(site) = &site
+                && let Some(payment) = handsoff
+                    .payments
+                    .take_press(&request.session, site, now_ms())
+                    .await
+            {
+                let mut approved = record(AuditEvent::Approved, "person", None, None);
+                approved.rule = Some(format!("Payment card {payment}"));
+                handsoff.audit.record(&approved);
+                return GateOutcome::Proceed;
+            }
             let fingerprint = fingerprint(&request);
             if let Some(outcome) = settle(
                 handsoff,
@@ -493,6 +507,61 @@ mod tests {
             .await;
         assert!(matches!(
             evaluate(&handsoff, create("s1", url), Duration::ZERO).await,
+            GateOutcome::Hold { .. }
+        ));
+    }
+
+    #[tokio::test]
+    async fn an_approved_payment_lets_the_pay_button_through_once() {
+        use crate::services::handsoff::payments::{PAY_WINDOW_MS, Payment, PaymentStatus};
+        let (_dir, handsoff) = handsoff();
+        let pay = |session: &str| {
+            let mut request = submit_click("https://checkout.lazada.sg/pay");
+            request.session = session.into();
+            request.input.target = Some(PageControl {
+                role: "button".into(),
+                name: "Place order".into(),
+            });
+            request
+        };
+        assert!(matches!(
+            evaluate(&handsoff, pay("s1"), Duration::ZERO).await,
+            GateOutcome::Hold { .. }
+        ));
+        handsoff
+            .payments
+            .add(Payment {
+                id: "pay-1".into(),
+                site: "lazada.sg".into(),
+                merchant: "Lazada".into(),
+                amount: 4290,
+                currency: "SGD".into(),
+                items: vec![],
+                card_id: "card-1".into(),
+                card_label: "Visa ·· 4242".into(),
+                agent: "Claude".into(),
+                session: "s1".into(),
+                errand: None,
+                status: PaymentStatus::Approved,
+                created_ms: now_ms(),
+                approved_until_ms: Some(now_ms() + PAY_WINDOW_MS),
+                total_on_page: true,
+                receipt: vec![],
+                item: None,
+                pressed: false,
+            })
+            .await;
+        assert!(matches!(
+            evaluate(&handsoff, pay("s2"), Duration::ZERO).await,
+            GateOutcome::Hold { .. }
+        ));
+        assert_eq!(
+            evaluate(&handsoff, pay("s1"), Duration::ZERO).await,
+            GateOutcome::Proceed
+        );
+        // Once: a second press asks the person again.
+        assert!(matches!(
+            evaluate(&handsoff, pay("s1"), Duration::ZERO).await,
             GateOutcome::Hold { .. }
         ));
     }

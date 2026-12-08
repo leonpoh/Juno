@@ -31,6 +31,8 @@ pub enum AuditEvent {
     RuleChanged,
     /// An account was created for the person, or its status changed.
     AccountChanged,
+    /// A payment was made, or not completed.
+    PaymentChanged,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

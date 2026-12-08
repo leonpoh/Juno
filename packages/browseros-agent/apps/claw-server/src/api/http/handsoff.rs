@@ -531,3 +531,102 @@ pub(super) async fn job_action(
     handsoff.audit.record(&record);
     Ok(Json(serde_json::to_value(moved).unwrap_or(Value::Null)))
 }
+
+/// The browser's default-profile view, for the Wallet screen's card list and adds.
+async fn wallet_view(state: &AppState) -> Option<browseros_core::BrowserView> {
+    let browser = state.browser.session().await?;
+    Some(
+        browseros_core::BrowserView::capture_withholding(
+            browser,
+            None,
+            None,
+            false,
+            state.withheld_features(),
+        )
+        .await,
+    )
+}
+
+/// GET /api/v1/handsoff/wallet: saved cards (metadata only), spending limits and payments.
+pub(super) async fn wallet(State(state): State<AppState>) -> Json<Value> {
+    let ledger = state.handsoff.payments.ledger().await;
+    let (cards, cards_error) = match wallet_view(&state).await {
+        Some(view) => match view.list_payment_cards(None).await {
+            Ok(inventory) => (
+                serde_json::to_value(inventory.cards).unwrap_or(Value::Null),
+                None,
+            ),
+            Err(failure) => (json!([]), Some(failure.message)),
+        },
+        None => (json!([]), Some("The browser isn't connected.")),
+    };
+    Json(json!({
+        "cards": cards,
+        "cardsError": cards_error,
+        "limits": ledger.limits,
+        "payments": ledger.payments,
+    }))
+}
+
+/// PUT /api/v1/handsoff/wallet/limits
+pub(super) async fn put_wallet_limits(
+    State(state): State<AppState>,
+    Json(limits): Json<crate::services::handsoff::payments::Limits>,
+) -> Json<Value> {
+    state.handsoff.payments.set_limits(limits).await;
+    Json(json!({"saved": true}))
+}
+
+// No Debug: card data must never reach a log line or error message.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct NewCard {
+    number: String,
+    expiry_month: u32,
+    expiry_year: u32,
+    #[serde(default)]
+    name: Option<String>,
+}
+
+/// POST /api/v1/handsoff/wallet/cards: the person adds a card from the Wallet screen. It goes
+/// straight into the browser's own encrypted card store; Juno keeps nothing, and the security
+/// code is never stored (the shop asks for it, and the person types it).
+pub(super) async fn add_wallet_card(
+    State(state): State<AppState>,
+    Json(card): Json<NewCard>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let view = wallet_view(&state).await.ok_or((
+        StatusCode::SERVICE_UNAVAILABLE,
+        Json(json!({"error": "The browser isn't connected."})),
+    ))?;
+    let outcome = view
+        .add_payment_card(
+            None,
+            browseros_core::payment_cards::SuppliedCard {
+                number: card.number,
+                expiry_month: card.expiry_month,
+                expiry_year: card.expiry_year,
+                name: card.name,
+                cvc: None,
+            },
+        )
+        .await
+        .map_err(|failure| {
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Json(json!({"error": failure.message, "code": failure.code})),
+            )
+        })?;
+    let mut record = AuditRecord::new(
+        AuditEvent::PaymentChanged,
+        format!(
+            "Card {} ·· {} saved in the browser",
+            outcome.card.network, outcome.card.last_four
+        ),
+        "person",
+    );
+    state.handsoff.audit.record(&record);
+    Ok(Json(
+        serde_json::to_value(outcome.card).unwrap_or(Value::Null),
+    ))
+}

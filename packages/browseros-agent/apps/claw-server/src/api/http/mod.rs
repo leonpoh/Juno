@@ -93,6 +93,15 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/v1/handsoff/audit", get(handsoff::audit))
         .route("/api/v1/handsoff/accounts", get(handsoff::accounts))
         .route("/api/v1/handsoff/jobs", get(handsoff::jobs))
+        .route("/api/v1/handsoff/wallet", get(handsoff::wallet))
+        .route(
+            "/api/v1/handsoff/wallet/limits",
+            axum::routing::put(handsoff::put_wallet_limits),
+        )
+        .route(
+            "/api/v1/handsoff/wallet/cards",
+            post(handsoff::add_wallet_card),
+        )
         .route(
             "/api/v1/handsoff/jobs/pacing",
             axum::routing::put(handsoff::put_job_pacing),
