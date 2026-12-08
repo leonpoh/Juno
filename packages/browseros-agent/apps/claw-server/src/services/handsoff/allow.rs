@@ -30,9 +30,37 @@ pub enum ItemKind {
     Answer,
     Access,
     Other,
+    /// Something to know, not to do: a reply arrived, a receipt, an invite. Never counted on the
+    /// badge and never blocks an agent. An agent wanting to act on it opens a separate Approve.
+    Update,
+}
+
+/// The four lanes of the one Inbox, in the order the person sees them. Each kind belongs to
+/// exactly one lane, so an email reply (Updates) can never be mistaken for a payment (Approve).
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Serialize, Deserialize, PartialOrd, Ord)]
+#[serde(rename_all = "snake_case")]
+pub enum Lane {
+    /// Say yes or no to something an agent wants to do as you.
+    Approve,
+    /// Something only your hands can do in the page: a check, a sign-in, a code.
+    Do,
+    /// A question about you, answered once into the answer bank.
+    Answer,
+    /// Worth knowing; nothing to do.
+    Updates,
 }
 
 impl ItemKind {
+    #[must_use]
+    pub fn lane(self) -> Lane {
+        match self {
+            Self::Approve | Self::Permission => Lane::Approve,
+            Self::Check | Self::SignIn | Self::Access | Self::Other => Lane::Do,
+            Self::Answer => Lane::Answer,
+            Self::Update => Lane::Updates,
+        }
+    }
+
     /// Kinds a person must do by hand, one at a time; the rest can be batch-decided.
     #[must_use]
     pub fn needs_hands(self) -> bool {
@@ -49,6 +77,7 @@ impl ItemKind {
             Self::Answer => "Answer once",
             Self::Access => "Open it yourself",
             Self::Other => "Open",
+            Self::Update => "Seen",
         }
     }
 }
@@ -72,7 +101,30 @@ pub enum Remember {
     Once,
     Errand,
     Site,
+    /// Always, for this agent (and its sub-agents).
+    Agent,
     Always,
+}
+
+/// The exact control in the live tab an item is about, so "Show me" can point at it and the
+/// person never has to hunt. Read from the agent's last snapshot (role, name and the node), or,
+/// for a check, a selector for the widget's frame.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemTarget {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub role: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// The node in the page, as the snapshot knew it; can go stale when the page re-renders.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node: Option<i64>,
+    /// A CSS selector, for checks found by the embedded-widget probe.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub css: Option<String>,
+    /// What the pointer says next to it: "Click Pay now", "Tick the box".
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub hint: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -89,6 +141,7 @@ pub struct LabelledValue {
 pub struct AllowItem {
     pub id: String,
     pub kind: ItemKind,
+    pub lane: Lane,
     pub headline: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
@@ -116,6 +169,9 @@ pub struct AllowItem {
     pub url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    /// The control in the tab this item is about, for spotlight and "Show me".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<ItemTarget>,
     pub remember_options: Vec<Remember>,
     pub main_action: String,
     pub created_ms: i64,
@@ -150,7 +206,10 @@ pub struct OpenItem {
     pub browser_tab_id: Option<i64>,
     pub url: Option<String>,
     pub title: Option<String>,
+    pub target: Option<ItemTarget>,
     pub remember_options: Vec<Remember>,
+    /// How long it stays open before it lapses; payments use a short window.
+    pub ttl_ms: Option<i64>,
 }
 
 /// The person's decision on an item.
@@ -235,6 +294,10 @@ impl AllowInbox {
                 && matches!(entry.item.state, ItemState::Pending | ItemState::Later)
         }) {
             let item = &mut entry.item;
+            // The newest sighting knows the freshest node for the control.
+            if request.target.is_some() {
+                item.target = request.target.clone();
+            }
             if !item.sessions.contains(&request.session) {
                 item.sessions.push(request.session.clone());
                 item.waiting_count += 1;
@@ -251,6 +314,7 @@ impl AllowInbox {
         let item = AllowItem {
             id: format!("allow-{}", ulid::Ulid::new()),
             kind,
+            lane: kind.lane(),
             headline: request.headline,
             detail: request.detail,
             values: request.values,
@@ -264,10 +328,11 @@ impl AllowInbox {
             browser_tab_id: request.browser_tab_id,
             url: request.url,
             title: request.title,
+            target: request.target,
             remember_options: request.remember_options,
             main_action: kind.main_action().to_string(),
             created_ms: now,
-            expires_ms: now + ITEM_TTL_MS,
+            expires_ms: now + request.ttl_ms.unwrap_or(ITEM_TTL_MS),
             state: ItemState::Pending,
             decided_ms: None,
             remember: None,
@@ -421,13 +486,38 @@ impl AllowInbox {
         .await
     }
 
-    /// Count of items that need the person now (not "Later").
+    /// Count of items that need the person now (not "Later", and never an update).
     pub async fn needs_you_count(&self) -> usize {
         self.items()
             .await
             .iter()
-            .filter(|item| item.state == ItemState::Pending)
+            .filter(|item| item.state == ItemState::Pending && item.lane != Lane::Updates)
             .count()
+    }
+
+    /// Posts an update (a reply arrived, a receipt). Nobody waits on it; it is marked seen by the
+    /// person or lapses after a day.
+    pub async fn post_update(
+        &self,
+        fingerprint: String,
+        headline: String,
+        detail: Option<String>,
+        site: Option<String>,
+        errand: Option<String>,
+        agent: &str,
+    ) -> AllowItem {
+        self.open(OpenItem {
+            kind: Some(ItemKind::Update),
+            fingerprint,
+            headline,
+            detail,
+            site,
+            errand,
+            agent: agent.to_string(),
+            ..OpenItem::default()
+        })
+        .await
+        .0
     }
 }
 
@@ -448,6 +538,8 @@ fn group_summary(kind: ItemKind, items: &[AllowItem]) -> String {
         (ItemKind::Access, _) => "sites to open yourself",
         (ItemKind::Other, 1) => "request",
         (ItemKind::Other, _) => "requests",
+        (ItemKind::Update, 1) => "update",
+        (ItemKind::Update, _) => "updates",
     };
     let mut sites: BTreeMap<String, usize> = BTreeMap::new();
     for item in items {
@@ -511,6 +603,47 @@ mod tests {
         inbox.clear_by_browser(&a.id).await;
         let seen = waiter.await.ok().flatten().map(|item| item.state);
         assert_eq!(seen, Some(ItemState::Done));
+    }
+
+    #[tokio::test]
+    async fn every_kind_has_one_lane_and_updates_never_reach_the_badge() {
+        let inbox = AllowInbox::new();
+        let (pay, _) = inbox
+            .open(open("pay:1", "s1", ItemKind::Approve, "shop.com"))
+            .await;
+        let reply = inbox
+            .post_update(
+                "mail:42".into(),
+                "Acme replied to your application".into(),
+                None,
+                Some("mail.google.com".into()),
+                None,
+                "claude",
+            )
+            .await;
+        assert_eq!(pay.lane, Lane::Approve);
+        assert_eq!(reply.lane, Lane::Updates);
+        assert_eq!(ItemKind::Check.lane(), Lane::Do);
+        assert_eq!(ItemKind::SignIn.lane(), Lane::Do);
+        assert_eq!(ItemKind::Answer.lane(), Lane::Answer);
+        assert_eq!(ItemKind::Permission.lane(), Lane::Approve);
+        assert_eq!(inbox.needs_you_count().await, 1);
+        // An update cannot be "approved" into permission for anything: the browser can't clear
+        // it either, and nothing waits on it.
+        assert!(inbox.clear_by_browser(&reply.id).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_short_lived_item_lapses_on_its_own_window() {
+        let inbox = AllowInbox::new();
+        let (item, _) = inbox
+            .open(OpenItem {
+                ttl_ms: Some(15 * 60 * 1000),
+                ..open("pay:2", "s1", ItemKind::Approve, "shop.com")
+            })
+            .await;
+        let window = item.expires_ms - item.created_ms;
+        assert_eq!(window, 15 * 60 * 1000);
     }
 
     #[tokio::test]

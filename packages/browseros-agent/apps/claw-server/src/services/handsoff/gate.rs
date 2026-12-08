@@ -19,14 +19,31 @@
 
 use super::{
     Handsoff,
-    allow::{ItemKind, ItemState, LabelledValue, OpenItem, Remember},
+    allow::{ItemKind, ItemState, ItemTarget, LabelledValue, OpenItem, Remember},
     audit::{AuditEvent, AuditRecord},
     classify::{ActionInput, ActionKind, classify},
-    rules::{Effect, Rule, RuleAction, RuleSource, Scope},
+    rules::{Effect, Rule, RuleAction, RuleSource, Scope, Where},
     store::{now_ms, site_of},
 };
 use sha2::{Digest, Sha256};
 use std::time::Duration;
+
+/// How long a payment approval stays open before it lapses.
+pub const PAY_APPROVAL_TTL_MS: i64 = 15 * 60 * 1000;
+
+/// What the card offers to remember. Money and anything irreversible-and-outward (submitting,
+/// paying) get "just this once" by default; widening is done deliberately in Permissions.
+fn remember_options(kind: ActionKind) -> Vec<Remember> {
+    match kind {
+        ActionKind::Pay | ActionKind::Submit => vec![Remember::Once],
+        _ => vec![
+            Remember::Once,
+            Remember::Errand,
+            Remember::Site,
+            Remember::Agent,
+        ],
+    }
+}
 
 /// How long one held call waits for the person before returning "awaiting_approval". Below common
 /// MCP client timeouts; the agent re-sends the call to keep waiting.
@@ -47,6 +64,8 @@ pub struct GateRequest {
     pub target_url: Option<String>,
     pub title: Option<String>,
     pub tab_id: Option<i64>,
+    /// The target control's node in the page, for pointing at it from the inbox.
+    pub target_node: Option<i64>,
     /// Canonical form of the call, hashed into the fingerprint.
     pub call_key: String,
 }
@@ -113,7 +132,14 @@ pub async fn evaluate(handsoff: &Handsoff, request: GateRequest, wait: Duration)
     let errand = handsoff.errand_for_session(&request.session).await;
     let decision = handsoff
         .rules
-        .decide(kind, site.as_deref(), errand.as_deref())
+        .decide(
+            kind,
+            Where {
+                agent: Some(&request.agent),
+                site: site.as_deref(),
+                errand: errand.as_deref(),
+            },
+        )
         .await;
     let action = describe(&request, kind, &site_label);
     let record = |event: AuditEvent, decided_by: &str, rule: Option<&Rule>, item: Option<&str>| {
@@ -248,7 +274,19 @@ pub async fn evaluate(handsoff: &Handsoff, request: GateRequest, wait: Duration)
                     browser_tab_id: request.tab_id,
                     url: request.url.clone(),
                     title: request.title.clone(),
-                    remember_options: vec![Remember::Once, Remember::Errand, Remember::Site],
+                    target: request.input.target.as_ref().map(|control| ItemTarget {
+                        role: control.role.clone(),
+                        name: control.name.clone(),
+                        node: request.target_node,
+                        css: None,
+                        hint: format!(
+                            "The agent will press \"{}\" once you approve in Juno",
+                            control.name
+                        ),
+                    }),
+                    remember_options: remember_options(kind),
+                    // A payment approval is for now, not for tomorrow: prices and baskets change.
+                    ttl_ms: (kind == ActionKind::Pay).then_some(PAY_APPROVAL_TTL_MS),
                 })
                 .await;
             if created {
@@ -308,7 +346,12 @@ async fn settle(
                     "The page changed while this step waited for approval, so it was not done. Look at the page again and re-plan; if the step is still needed, send it again and it will be held for approval.".into(),
                 ));
             }
-            remember(handsoff, &item.remember, kind, site, errand).await;
+            // Only a choice the card offered counts: a payment approved "always" by a crafted
+            // request is still a one-off.
+            let remembered = item
+                .remember
+                .filter(|choice| item.remember_options.contains(choice));
+            remember(handsoff, &remembered, kind, &request.agent, site, errand).await;
             handsoff.audit.record(&record(
                 AuditEvent::Approved,
                 "person",
@@ -339,10 +382,14 @@ async fn remember(
     handsoff: &Handsoff,
     remember: &Option<Remember>,
     kind: ActionKind,
+    agent: &str,
     site: &Option<String>,
     errand: &Option<String>,
 ) {
     let scope = match (remember, site, errand) {
+        (Some(Remember::Agent), _, _) if !agent.is_empty() => Scope::Agent {
+            agent: agent.to_string(),
+        },
         (Some(Remember::Site), Some(site), _) => Scope::Site { site: site.clone() },
         (Some(Remember::Errand), _, Some(errand)) => Scope::Errand {
             errand: errand.clone(),
@@ -352,6 +399,7 @@ async fn remember(
     };
     let where_ = match &scope {
         Scope::All => "everywhere".to_string(),
+        Scope::Agent { agent } => format!("for {agent}"),
         Scope::Site { site } => format!("on {site}"),
         Scope::Errand { errand } => format!("for errand {errand}"),
     };
@@ -663,6 +711,15 @@ mod tests {
         ));
 
         let url = "https://jobs.lever.co/acme/1";
+        // Deleting can be remembered for a site; submitting and paying cannot (one at a time).
+        let submit_click = |url: &str| {
+            let mut request = submit_click(url);
+            request.input.target = Some(PageControl {
+                role: "button".into(),
+                name: "Delete saved address".into(),
+            });
+            request
+        };
         let GateOutcome::Hold { item_id, .. } =
             evaluate(&handsoff, submit_click(url), Duration::ZERO).await
         else {

@@ -43,6 +43,7 @@ mod pay_tool;
 pub mod payments;
 pub mod profile;
 pub mod rules;
+pub mod spotlight;
 pub mod store;
 pub mod tools;
 #[cfg(test)]

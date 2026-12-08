@@ -75,6 +75,10 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/v1/handsoff/allow", get(handsoff::allow_list))
         .route("/api/v1/handsoff/allow/batch", post(handsoff::allow_batch))
         .route("/api/v1/handsoff/allow/{id}", post(handsoff::allow_decide))
+        .route(
+            "/api/v1/handsoff/allow/{id}/show",
+            post(handsoff::allow_show),
+        )
         .route("/api/v1/handsoff/events", get(handsoff::events))
         .route("/api/v1/handsoff/mission", get(handsoff::mission))
         .route(

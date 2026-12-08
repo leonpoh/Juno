@@ -38,11 +38,21 @@ async fn page_controls(browser: &BrowserSession, page: u32) -> Vec<PageControl> 
         .collect()
 }
 
-async fn ref_control(browser: &BrowserSession, page: u32, ref_id: &str) -> Option<PageControl> {
+/// The control a ref names, and its node, so the inbox can point at it.
+async fn ref_control(
+    browser: &BrowserSession,
+    page: u32,
+    ref_id: &str,
+) -> Option<(PageControl, i64)> {
     let refs = browser.observe(PageId(page)).await.last_refs().await;
-    refs.get(&Ref(ref_id.to_string())).map(|entry| PageControl {
-        role: entry.role.clone(),
-        name: entry.name.clone(),
+    refs.get(&Ref(ref_id.to_string())).map(|entry| {
+        (
+            PageControl {
+                role: entry.role.clone(),
+                name: entry.name.clone(),
+            },
+            entry.backend_node_id,
+        )
     })
 }
 
@@ -75,7 +85,7 @@ async fn note_fills(
     for (ref_id, value) in fields {
         let label = ref_control(browser, page, ref_id)
             .await
-            .map(|control| control.name)
+            .map(|(control, _)| control.name)
             .filter(|name| !name.is_empty())
             .unwrap_or_else(|| ref_id.clone());
         let value = if masked(&label) {
@@ -150,9 +160,13 @@ pub fn guard(call: &ToolCall) -> BoxFuture<'_, Option<ToolResult>> {
             key: str_arg(args, "key").map(str::to_string),
             ..ActionInput::default()
         };
+        let mut target_node = None;
         if let (Some(browser), Some(page)) = (browser, page) {
-            if let Some(ref_id) = str_arg(args, "ref") {
-                input.target = ref_control(browser, page, ref_id).await;
+            if let Some(ref_id) = str_arg(args, "ref")
+                && let Some((control, node)) = ref_control(browser, page, ref_id).await
+            {
+                input.target = Some(control);
+                target_node = Some(node);
             }
             if tool == "evaluate_in_page" {
                 input.script = Some(args.to_string());
@@ -195,6 +209,7 @@ pub fn guard(call: &ToolCall) -> BoxFuture<'_, Option<ToolResult>> {
             target_url: str_arg(args, "url").map(str::to_string),
             title: info.map(|info| info.title.clone()),
             tab_id: info.map(|info| info.tab_id.0),
+            target_node,
             call_key: format!("{tool}:{args}"),
         };
         match evaluate(handsoff, request, GATE_WAIT).await {
@@ -231,6 +246,7 @@ pub async fn gate_primitive(
         ..ActionInput::default()
     };
     let mut target_url = None;
+    let mut target_node = None;
     // Tool primitives (`tool:act`) carry their arguments as an object.
     let tool_args = args.iter().find(|arg| arg.is_object());
     match method {
@@ -241,8 +257,10 @@ pub async fn gate_primitive(
             }
             if let (Some(browser), Some(page), Some(ref_id)) =
                 (browser, page, args.get(1).and_then(Value::as_str))
+                && let Some((control, node)) = ref_control(browser, page, ref_id).await
             {
-                input.target = ref_control(browser, page, ref_id).await;
+                input.target = Some(control);
+                target_node = Some(node);
             }
         }
         "input.press" => {
@@ -258,8 +276,10 @@ pub async fn gate_primitive(
                 target_url = str_arg(tool_args, "url").map(str::to_string);
                 if let (Some(browser), Some(page), Some(ref_id)) =
                     (browser, page, str_arg(tool_args, "ref"))
+                    && let Some((control, node)) = ref_control(browser, page, ref_id).await
                 {
-                    input.target = ref_control(browser, page, ref_id).await;
+                    input.target = Some(control);
+                    target_node = Some(node);
                 }
                 if method == "tool:evaluate_in_page" {
                     input.script = Some(tool_args.to_string());
@@ -304,6 +324,7 @@ pub async fn gate_primitive(
         target_url,
         title: info.as_ref().map(|info| info.title.clone()),
         tab_id: info.as_ref().map(|info| info.tab_id.0),
+        target_node,
         call_key: format!("{method}:{}", Value::Array(args.to_vec())),
     };
     match evaluate(handsoff, request, Duration::ZERO).await {

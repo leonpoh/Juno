@@ -49,6 +49,7 @@ async fn help_items(state: &AppState) -> Vec<AllowItem> {
         items.push(AllowItem {
             id: format!("{HELP_PREFIX}{}", session.id().as_str()),
             kind,
+            lane: kind.lane(),
             headline: request.reason.clone(),
             detail: request.details.clone(),
             values: Vec::new(),
@@ -62,6 +63,7 @@ async fn help_items(state: &AppState) -> Vec<AllowItem> {
             browser_tab_id: Some(request.browser_tab_id),
             url: request.url.clone(),
             title: request.title.clone(),
+            target: None,
             remember_options: Vec::new(),
             main_action: kind.main_action().to_string(),
             created_ms: request.requested_at,
@@ -120,7 +122,13 @@ async fn decide_one(state: &AppState, id: &str, decision: &ItemDecision) -> Opti
     let item = state.handsoff.inbox.decide(id, decision).await?;
     // A remembered permission becomes a standing rule, so it shows on the ledger.
     if item.kind == ItemKind::Permission && decision.action == DecisionAction::Approve {
-        let scope = match (decision.remember, &item.site, &item.errand) {
+        let offered = decision
+            .remember
+            .filter(|choice| item.remember_options.contains(choice));
+        let scope = match (offered, &item.site, &item.errand) {
+            (Some(Remember::Agent), _, _) => item.agents.first().map(|agent| Scope::Agent {
+                agent: agent.clone(),
+            }),
             (Some(Remember::Site), Some(site), _) => Some(Scope::Site { site: site.clone() }),
             (Some(Remember::Errand), _, Some(errand)) => Some(Scope::Errand {
                 errand: errand.clone(),
@@ -530,6 +538,31 @@ pub(super) async fn job_action(
     record.item = item;
     handsoff.audit.record(&record);
     Ok(Json(serde_json::to_value(moved).unwrap_or(Value::Null)))
+}
+
+/// POST /api/v1/handsoff/allow/{id}/show: brings the item's tab forward and points at the exact
+/// control it is about (show, don't tell). Never decides the item.
+pub(super) async fn allow_show(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, StatusCode> {
+    let item = state
+        .handsoff
+        .inbox
+        .get(&id)
+        .await
+        .ok_or(StatusCode::NOT_FOUND)?;
+    let Some(browser) = state.browser.session().await else {
+        return Ok(Json(
+            json!({"shown": "no_tab", "error": "The browser isn't connected."}),
+        ));
+    };
+    let shown = match crate::services::handsoff::spotlight::show(&browser, &item).await {
+        crate::services::handsoff::spotlight::ShowOutcome::Pointed => "pointed",
+        crate::services::handsoff::spotlight::ShowOutcome::TabOnly => "tab",
+        crate::services::handsoff::spotlight::ShowOutcome::NoTab => "no_tab",
+    };
+    Ok(Json(json!({"shown": shown})))
 }
 
 /// The browser's default-profile view, for the Wallet screen's card list and adds.

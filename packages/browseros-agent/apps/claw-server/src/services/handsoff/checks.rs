@@ -12,15 +12,72 @@
 //! did the check in the take-over panel), the browser clears the item and the held call runs, so
 //! the agent resumes from the same step without anyone pressing "Done".
 //!
+//! A check can also sit half way down an ordinary page (a reCAPTCHA box on step 2 of an
+//! application form), leaving the title and address alone. [`probe_embedded`] looks for a
+//! visible widget of that kind and where it is, so the item can point at the exact box and the
+//! browser can tell when its response field fills in (the person passed it).
+//!
 //! Nothing here answers a check. Paid solver services stay off in this build.
 
 use super::{
     Handsoff,
-    allow::{ItemKind, OpenItem, Remember},
+    allow::{ItemKind, ItemTarget, OpenItem, Remember},
     audit::{AuditEvent, AuditRecord},
     store::site_of,
 };
-use std::sync::LazyLock;
+use browseros_core::{PageJs, ProtocolSession};
+use serde::Deserialize;
+use std::{sync::LazyLock, time::Duration};
+
+/// The read-only probe for an embedded check widget; see `embedded_check.js`.
+const EMBEDDED_PROBE: &str = include_str!("embedded_check.js");
+
+/// A visible check widget inside an otherwise ordinary page.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct Embedded {
+    pub vendor: String,
+    /// Where the widget is, for the spotlight.
+    pub css: String,
+    pub hint: String,
+    /// The widget's response field is filled: the person did it.
+    pub passed: bool,
+}
+
+impl Embedded {
+    #[must_use]
+    pub fn target(&self) -> ItemTarget {
+        ItemTarget {
+            role: "checkbox".into(),
+            name: self.hint.clone(),
+            node: None,
+            css: Some(self.css.clone()),
+            hint: self.hint.clone(),
+        }
+    }
+}
+
+/// Looks for an embedded check in the page. A probe that fails (page navigating, isolated world
+/// refused) reports nothing rather than failing the agent's call.
+pub async fn probe_embedded(session: &ProtocolSession) -> Option<Embedded> {
+    PageJs::isolated(session)
+        .timeout(Duration::from_secs(2))
+        .eval::<Option<Embedded>>(EMBEDDED_PROBE)
+        .await
+        .ok()
+        .flatten()
+}
+
+/// Where a page landed, for opening an item about it.
+#[derive(Clone, Debug, Default)]
+pub struct Landed<'a> {
+    pub session: &'a str,
+    pub agent: &'a str,
+    pub page: u32,
+    pub url: &'a str,
+    pub title: &'a str,
+    pub tab_id: Option<i64>,
+    pub target: Option<ItemTarget>,
+}
 
 static CHECK_TITLE: LazyLock<regex::Regex> = LazyLock::new(|| {
     regex::Regex::new(
@@ -96,16 +153,16 @@ fn headline(kind: ItemKind, site: &str) -> String {
 }
 
 /// Opens (or joins) the Allow item for a page that landed on a check or a refusal.
-pub async fn open_for_page(
-    handsoff: &Handsoff,
-    kind: ItemKind,
-    session: &str,
-    agent: &str,
-    page: u32,
-    url: &str,
-    title: &str,
-    tab_id: Option<i64>,
-) -> String {
+pub async fn open_for_page(handsoff: &Handsoff, kind: ItemKind, at: Landed<'_>) -> String {
+    let Landed {
+        session,
+        agent,
+        page,
+        url,
+        title,
+        tab_id,
+        target,
+    } = at;
     let site = site_of(url).unwrap_or_else(|| "this site".into());
     let errand = handsoff.errand_for_session(session).await;
     let (item, created) = handsoff
@@ -130,6 +187,7 @@ pub async fn open_for_page(
             browser_tab_id: tab_id,
             url: Some(url.to_string()),
             title: Some(title.to_string()),
+            target,
             remember_options: if kind == ItemKind::Access {
                 vec![Remember::Once]
             } else {

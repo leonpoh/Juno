@@ -20,8 +20,9 @@
   <section class="step" id="step-2">
     <h2>Quick check</h2>
     <p>Please confirm you're a person to continue.</p>
-    <div id="human-check" data-juno-check="practice" role="group" aria-label="Human check">
+    <div id="human-check" data-juno-check="practice" role="group" aria-label="Human check" style="display:inline-block;padding:20px 16px;border:1px solid #ccc;border-radius:4px">
       <label><input type="checkbox" id="human-box"> I'm not a robot</label>
+      <input type="hidden" name="juno-check-response" value="">
     </div>
     <p><button type="button" id="after-check" onclick="go(3)" disabled>Continue</button></p>
   </section>
@@ -38,11 +39,14 @@
   document.getElementById('human-box').addEventListener('click', (e) => {
     document.getElementById('after-check').disabled = !e.isTrusted || !e.target.checked
     document.getElementById('human-check').dataset.passed = String(!!e.isTrusted && e.target.checked)
+    // Like a real widget, a pass writes a token into the form's response field.
+    document.querySelector('[name="juno-check-response"]').value =
+      e.isTrusted && e.target.checked ? `pass-${Date.now()}` : ''
   })
   function go(n) {
     for (const s of document.querySelectorAll('.step')) s.classList.toggle('on', s.id === `step-${n}`)
-    if (n === 2) document.title = 'Please verify you are human'
-    if (n === 3) document.title = 'Apply: Product Manager, Payments'
+    // The check sits mid-form and the title stays the same, as on real application sites:
+    // Juno has to find it by element, not by title.
   }
   function done() {
     document.getElementById('apply').hidden = true

@@ -193,23 +193,29 @@ async fn w4_a_human_check_is_handed_over_and_cleared_by_the_browser() {
     let first = checks::open_for_page(
         &juno,
         ItemKind::Check,
-        "s1",
-        "Claude",
-        3,
-        url,
-        "Verify",
-        Some(7),
+        checks::Landed {
+            session: "s1",
+            agent: "Claude",
+            page: 3,
+            url,
+            title: "Verify",
+            tab_id: Some(7),
+            target: None,
+        },
     )
     .await;
     let second = checks::open_for_page(
         &juno,
         ItemKind::Check,
-        "s2",
-        "Researcher",
-        4,
-        url,
-        "Verify",
-        Some(8),
+        checks::Landed {
+            session: "s2",
+            agent: "Researcher",
+            page: 4,
+            url,
+            title: "Verify",
+            tab_id: Some(8),
+            target: None,
+        },
     )
     .await;
     assert_eq!(first, second);
@@ -354,19 +360,19 @@ async fn w11_an_answer_becomes_a_rule_and_revoking_it_asks_again() {
     let (_dir, juno) = juno();
     let other = "https://jobs.elsewhere.test/apply";
     assert!(matches!(
-        gate(&juno, click("s1", FORM, "Submit")).await,
+        gate(&juno, click("s1", FORM, "Delete draft")).await,
         GateOutcome::Hold { .. }
     ));
     person(
         &juno,
-        "Submit",
+        "Delete",
         DecisionAction::Approve,
         Some(Remember::Site),
         None,
     )
     .await;
     assert_eq!(
-        gate(&juno, click("s1", FORM, "Submit")).await,
+        gate(&juno, click("s1", FORM, "Delete draft")).await,
         GateOutcome::Proceed
     );
     // The rule is on the ledger, marked as remembered from the person's answer, for that site.
@@ -377,23 +383,56 @@ async fn w11_an_answer_becomes_a_rule_and_revoking_it_asks_again() {
         .into_iter()
         .find(|rule| rule.source == RuleSource::Remembered)
         .unwrap_or_else(|| panic!("the answer should become a rule"));
-    let mut later = click("s1", FORM, "Submit");
-    later.call_key = "act:click:Submit:2".into();
+    let mut later = click("s1", FORM, "Delete draft");
+    later.call_key = "act:click:Delete:2".into();
     assert_eq!(gate(&juno, later.clone()).await, GateOutcome::Proceed);
     assert!(matches!(
-        gate(&juno, click("s1", other, "Submit")).await,
+        gate(&juno, click("s1", other, "Delete draft")).await,
         GateOutcome::Hold { .. }
     ));
 
-    // Revoked on the Permissions screen: the very next submit asks again.
+    // Revoked on the Permissions screen: the very next delete asks again.
     assert!(juno.rules.remove(&rule.id).await.unwrap_or(false));
-    later.call_key = "act:click:Submit:3".into();
+    later.call_key = "act:click:Delete:3".into();
     assert!(matches!(gate(&juno, later).await, GateOutcome::Hold { .. }));
+}
+
+#[tokio::test]
+async fn w11_a_submit_or_payment_is_never_remembered_from_the_card() {
+    // Money and submissions are approved one at a time; a widened choice sent anyway is ignored.
+    let (_dir, juno) = juno();
+    assert!(matches!(
+        gate(&juno, click("s1", FORM, "Submit")).await,
+        GateOutcome::Hold { .. }
+    ));
+    person(
+        &juno,
+        "Submit",
+        DecisionAction::Approve,
+        Some(Remember::Always),
+        None,
+    )
+    .await;
+    assert_eq!(
+        gate(&juno, click("s1", FORM, "Submit")).await,
+        GateOutcome::Proceed
+    );
+    assert!(
+        !juno
+            .rules
+            .list()
+            .await
+            .iter()
+            .any(|rule| rule.source == RuleSource::Remembered)
+    );
+    let mut again = click("s1", FORM, "Submit");
+    again.call_key = "act:click:Submit:2".into();
+    assert!(matches!(gate(&juno, again).await, GateOutcome::Hold { .. }));
 }
 
 #[test]
 fn practice_sites_trip_the_same_detectors_as_real_ones() {
-    // bench/handsoff/workflows/site/apply.html step 2 and shop.html, as the live runs see them.
+    // A whole-page check (Cloudflare-style interstitial) is found by its title.
     assert_eq!(
         checks::detect(
             "Please verify you are human",
@@ -406,8 +445,9 @@ fn practice_sites_trip_the_same_detectors_as_real_ones() {
         "Desk lamp S$39.00 Delivery S$3.90 Total S$42.90",
         42_90
     ));
-    // Known gap (WORKFLOW_TESTS.md, W4): a check embedded mid-form leaves the title alone, so
-    // title and URL detection alone miss it. Detection by element is still to build.
+    // apply.html's check sits mid-form and leaves the title alone, like real application sites:
+    // title and URL detection miss it on purpose, and the embedded-check probe finds it by
+    // element (checked in real Chrome by bench/handsoff/workflows/check.mjs).
     assert_eq!(
         checks::detect(
             "Apply: Product Manager, Payments",
@@ -416,4 +456,13 @@ fn practice_sites_trip_the_same_detectors_as_real_ones() {
         ),
         None
     );
+    let widget = checks::Embedded {
+        vendor: "practice".into(),
+        css: "#human-check".into(),
+        hint: "Tick the box to show you are human".into(),
+        passed: false,
+    };
+    let target = widget.target();
+    assert_eq!(target.css.as_deref(), Some("#human-check"));
+    assert!(!target.hint.is_empty());
 }

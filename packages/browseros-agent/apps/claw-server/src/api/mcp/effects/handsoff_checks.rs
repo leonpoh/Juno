@@ -2,16 +2,18 @@
 //!
 //! See `services::handsoff::checks` for detection and wording. This module is the glue: it reads
 //! where a call left the page, opens the item, annotates the agent's result, and holds later
-//! page-changing calls on that page until the check clears.
+//! page-changing calls on that page until the check clears. Two kinds of check are watched: a
+//! whole page that is a check (found by title and address), and a check box embedded in an
+//! ordinary page (found by the embedded-widget probe, and cleared when its response fills in).
 
 use crate::{
     api::mcp::dispatch::{
         ToolCall, ToolEffect, ToolEffectContext, extract_page_id, result_page_id,
     },
     services::handsoff::{
-        allow::{ItemKind, ItemState},
+        allow::{AllowItem, ItemKind, ItemState},
         audit::{AuditEvent, AuditRecord},
-        checks::{detect, open_for_page},
+        checks::{Landed, detect, open_for_page, probe_embedded},
     },
 };
 use browseros_core::{BrowserSession, PageId};
@@ -42,22 +44,36 @@ pub fn apply(context: ToolEffectContext<'_>) -> BoxFuture<'_, anyhow::Result<Opt
             .as_ref()
             .and_then(|data| data.get("status"))
             .and_then(Value::as_u64);
-        let Some(kind) = detect(&info.title, &info.url, status) else {
-            return Ok(None);
+        // A whole-page check first; failing that, a check box embedded in the page.
+        let (kind, target) = match detect(&info.title, &info.url, status) {
+            Some(kind) => (kind, None),
+            None => {
+                let Ok(session) = browser.pages.get_session(PageId(page)).await else {
+                    return Ok(None);
+                };
+                match probe_embedded(&session.session).await {
+                    Some(widget) if !widget.passed => (ItemKind::Check, Some(widget.target())),
+                    _ => return Ok(None),
+                }
+            }
         };
         let agent = call.identity.as_ref().map_or_else(
             || "agent".to_string(),
             |identity| identity.agent_label.clone(),
         );
+        let session = call.session_id.to_string();
         let item_id = open_for_page(
             &call.state.handsoff,
             kind,
-            &call.session_id.to_string(),
-            &agent,
-            page,
-            &info.url,
-            &info.title,
-            Some(info.tab_id.0),
+            Landed {
+                session: &session,
+                agent: &agent,
+                page,
+                url: &info.url,
+                title: &info.title,
+                tab_id: Some(info.tab_id.0),
+                target,
+            },
         )
         .await;
         let note = match kind {
@@ -78,14 +94,31 @@ pub fn apply(context: ToolEffectContext<'_>) -> BoxFuture<'_, anyhow::Result<Opt
 
 const _: ToolEffect = apply;
 
-/// Whether the page still shows what the item was opened for.
-async fn still_blocked(browser: &BrowserSession, page: u32, kind: ItemKind) -> bool {
-    match browser.pages.get_info(PageId(page)).await {
-        Some(info) => {
-            detect(&info.title, &info.url, None) == Some(kind) || kind == ItemKind::Access
-        }
-        None => false,
+/// Whether the page still shows what the item was opened for. An embedded check (the item
+/// points at a widget by selector) is blocked while a visible widget's response is still empty.
+async fn still_blocked(browser: &BrowserSession, page: u32, item: &AllowItem) -> bool {
+    let Some(info) = browser.pages.get_info(PageId(page)).await else {
+        return false;
+    };
+    if item.kind == ItemKind::Access {
+        return true;
     }
+    if detect(&info.title, &info.url, None) == Some(item.kind) {
+        return true;
+    }
+    if item
+        .target
+        .as_ref()
+        .is_some_and(|target| target.css.is_some())
+    {
+        let Ok(session) = browser.pages.get_session(PageId(page)).await else {
+            return false;
+        };
+        return probe_embedded(&session.session)
+            .await
+            .is_some_and(|widget| !widget.passed);
+    }
+    false
 }
 
 /// Called by the gate before a page-changing call: if this page has an open Check item, hold the
@@ -100,7 +133,7 @@ pub async fn hold_while_waiting(call: &ToolCall, page: u32, wait: Duration) -> O
     })?;
     let deadline = tokio::time::Instant::now() + wait;
     loop {
-        if !still_blocked(browser, page, item.kind).await {
+        if !still_blocked(browser, page, &item).await {
             if let Some(cleared) = handsoff.inbox.clear_by_browser(&item.id).await {
                 let mut record = AuditRecord::new(
                     AuditEvent::ItemDecided,

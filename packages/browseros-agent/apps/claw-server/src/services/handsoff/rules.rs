@@ -30,26 +30,59 @@ pub enum Effect {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Scope {
     All,
-    Site { site: String },
-    Errand { errand: String },
+    /// One connected agent (an MCP client, by the name it reports). Sub-agents carry their
+    /// parent's name as a prefix (`claude/researcher`), so a rule for the parent covers them too.
+    Agent {
+        agent: String,
+    },
+    Site {
+        site: String,
+    },
+    Errand {
+        errand: String,
+    },
 }
 
 impl Scope {
     fn specificity(&self) -> u8 {
         match self {
             Self::All => 0,
-            Self::Site { .. } => 1,
-            Self::Errand { .. } => 2,
+            Self::Agent { .. } => 1,
+            Self::Site { .. } => 2,
+            Self::Errand { .. } => 3,
         }
     }
 
-    fn covers(&self, site: Option<&str>, errand: Option<&str>) -> bool {
+    fn covers(&self, at: &Where<'_>) -> bool {
+        let Where {
+            agent,
+            site,
+            errand,
+        } = *at;
         match self {
             Self::All => true,
+            Self::Agent { agent: name } => agent.is_some_and(|agent| agent_matches(name, agent)),
             Self::Site { site: pattern } => site.is_some_and(|site| site_matches(pattern, site)),
             Self::Errand { errand: id } => errand == Some(id.as_str()),
         }
     }
+}
+
+/// Where an action happens: which agent asks, on which site, for which errand.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Where<'a> {
+    pub agent: Option<&'a str>,
+    pub site: Option<&'a str>,
+    pub errand: Option<&'a str>,
+}
+
+/// `claude` covers `claude` and its sub-agents `claude/…`; never a different agent that merely
+/// shares a prefix (`claudette`).
+#[must_use]
+pub fn agent_matches(rule: &str, agent: &str) -> bool {
+    let rule = rule.trim().to_ascii_lowercase();
+    let agent = agent.trim().to_ascii_lowercase();
+    agent == rule || agent.starts_with(&format!("{rule}/"))
 }
 
 /// Which actions a rule covers.
@@ -159,18 +192,10 @@ pub fn default_rules() -> Vec<Rule> {
 
 /// Pure precedence logic, separate from storage so it is easy to test.
 #[must_use]
-pub fn decide_with(
-    rules: &[Rule],
-    kind: ActionKind,
-    site: Option<&str>,
-    errand: Option<&str>,
-    now: i64,
-) -> Decision {
+pub fn decide_with(rules: &[Rule], kind: ActionKind, at: Where<'_>, now: i64) -> Decision {
     let matching: Vec<&Rule> = rules
         .iter()
-        .filter(|rule| {
-            rule.live(now) && rule.action.covers(kind) && rule.scope.covers(site, errand)
-        })
+        .filter(|rule| rule.live(now) && rule.action.covers(kind) && rule.scope.covers(&at))
         .collect();
     if let Some(never) = matching.iter().find(|rule| rule.effect == Effect::Never) {
         return Decision {
@@ -242,13 +267,8 @@ impl RuleStore {
         self.rules.read().await.clone()
     }
 
-    pub async fn decide(
-        &self,
-        kind: ActionKind,
-        site: Option<&str>,
-        errand: Option<&str>,
-    ) -> Decision {
-        decide_with(&self.rules.read().await, kind, site, errand, now_ms())
+    pub async fn decide(&self, kind: ActionKind, at: Where<'_>) -> Decision {
+        decide_with(&self.rules.read().await, kind, at, now_ms())
     }
 
     /// Adds a rule, or replaces one with the same id.
@@ -284,6 +304,14 @@ impl RuleStore {
 mod tests {
     use super::*;
 
+    fn at<'a>(agent: Option<&'a str>, site: Option<&'a str>, errand: Option<&'a str>) -> Where<'a> {
+        Where {
+            agent,
+            site,
+            errand,
+        }
+    }
+
     fn person(scope: Scope, action: RuleAction, effect: Effect) -> Rule {
         Rule {
             id: ulid::Ulid::new().to_string(),
@@ -300,7 +328,7 @@ mod tests {
     #[test]
     fn defaults_match_the_consent_spec() {
         let rules = default_rules();
-        let effect = |kind| decide_with(&rules, kind, Some("x.com"), None, 10).effect;
+        let effect = |kind| decide_with(&rules, kind, at(None, Some("x.com"), None), 10).effect;
         assert_eq!(effect(ActionKind::Read), Effect::Allow);
         assert_eq!(effect(ActionKind::Fill), Effect::Allow);
         assert_eq!(effect(ActionKind::AddToCart), Effect::Allow);
@@ -337,22 +365,30 @@ mod tests {
         let bank = decide_with(
             &rules,
             ActionKind::Read,
-            Some("login.mybank.com"),
-            Some("e1"),
+            at(None, Some("login.mybank.com"), Some("e1")),
             10,
         );
         assert_eq!(bank.effect, Effect::Never);
-        let errand = decide_with(&rules, ActionKind::Pay, Some("shop.com"), Some("e1"), 10);
+        let errand = decide_with(
+            &rules,
+            ActionKind::Pay,
+            at(None, Some("shop.com"), Some("e1")),
+            10,
+        );
         assert_eq!(errand.effect, Effect::Allow);
         let site = decide_with(
             &rules,
             ActionKind::Submit,
-            Some("boards.greenhouse.io"),
-            None,
+            at(None, Some("boards.greenhouse.io"), None),
             10,
         );
         assert_eq!(site.effect, Effect::Allow);
-        let other = decide_with(&rules, ActionKind::Submit, Some("lever.co"), None, 10);
+        let other = decide_with(
+            &rules,
+            ActionKind::Submit,
+            at(None, Some("lever.co"), None),
+            10,
+        );
         assert_eq!(other.effect, Effect::Ask);
     }
 
@@ -365,16 +401,67 @@ mod tests {
         );
         grant.expires_ms = Some(5);
         assert_eq!(
-            decide_with(&[grant.clone()], ActionKind::Submit, None, None, 4).effect,
+            decide_with(&[grant.clone()], ActionKind::Submit, Where::default(), 4).effect,
             Effect::Allow
         );
         assert_eq!(
-            decide_with(&[grant], ActionKind::Submit, None, None, 6).effect,
+            decide_with(&[grant], ActionKind::Submit, Where::default(), 6).effect,
             Effect::Ask
         );
         assert_eq!(
-            decide_with(&[], ActionKind::Fill, None, None, 6).effect,
+            decide_with(&[], ActionKind::Fill, Where::default(), 6).effect,
             Effect::Allow
+        );
+    }
+
+    #[test]
+    fn agent_rules_cover_sub_agents_and_sit_between_everyone_and_sites() {
+        let mut rules = default_rules();
+        rules.push(person(
+            Scope::Agent {
+                agent: "claude".into(),
+            },
+            RuleAction::Kind(ActionKind::Submit),
+            Effect::Allow,
+        ));
+        rules.push(person(
+            Scope::Agent {
+                agent: "scraper".into(),
+            },
+            RuleAction::Any(AnyAction::Any),
+            Effect::Never,
+        ));
+        rules.push(person(
+            Scope::Site {
+                site: "lever.co".into(),
+            },
+            RuleAction::Kind(ActionKind::Submit),
+            Effect::Ask,
+        ));
+        let submit = |agent, site| {
+            decide_with(
+                &rules,
+                ActionKind::Submit,
+                at(Some(agent), Some(site), None),
+                10,
+            )
+            .effect
+        };
+        assert_eq!(submit("claude", "greenhouse.io"), Effect::Allow);
+        assert_eq!(submit("Claude/researcher", "greenhouse.io"), Effect::Allow);
+        assert_eq!(submit("claudette", "greenhouse.io"), Effect::Ask);
+        // A site rule is more specific than an agent rule.
+        assert_eq!(submit("claude", "jobs.lever.co"), Effect::Ask);
+        // A paused-for-good agent is refused everywhere, even for reading.
+        assert_eq!(
+            decide_with(
+                &rules,
+                ActionKind::Read,
+                at(Some("scraper/x"), Some("a.com"), None),
+                10
+            )
+            .effect,
+            Effect::Never
         );
     }
 
@@ -396,7 +483,7 @@ mod tests {
         assert_eq!(reopened.list().await.len(), default_rules().len() + 1);
         assert_eq!(
             reopened
-                .decide(ActionKind::Read, Some("bank.com"), None)
+                .decide(ActionKind::Read, at(None, Some("bank.com"), None))
                 .await
                 .effect,
             Effect::Never
