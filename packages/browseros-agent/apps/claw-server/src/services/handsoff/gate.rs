@@ -142,7 +142,49 @@ pub async fn evaluate(handsoff: &Handsoff, request: GateRequest, wait: Duration)
         }
         _ => None,
     };
+    // The step as Activity shows it; reads are too many and change nothing.
+    let step = (kind != ActionKind::Read).then(|| {
+        let site = request
+            .target_url
+            .as_deref()
+            .or(request.url.as_deref())
+            .and_then(site_of);
+        super::steps::Step {
+            id: String::new(),
+            at_ms: 0,
+            session: request.session.clone(),
+            agent: request.agent.clone(),
+            errand: None,
+            action: describe(&request, kind, site.as_deref().unwrap_or("this page")),
+            element: request.input.target.as_ref().map(|control| ItemTarget {
+                role: control.role.clone(),
+                name: control.name.clone(),
+                node: request.target_node,
+                css: None,
+                hint: String::new(),
+            }),
+            url: request.target_url.clone().or_else(|| request.url.clone()),
+            page: request.page,
+            tab_id: request.tab_id,
+            step: None,
+            why: None,
+            outcome: super::steps::StepOutcome::Done,
+        }
+    });
     let outcome = decide(handsoff, request, wait).await;
+    if let Some(mut step) = step {
+        step.outcome = match &outcome {
+            GateOutcome::Proceed => super::steps::StepOutcome::Done,
+            GateOutcome::Hold { .. } => super::steps::StepOutcome::Waiting,
+            GateOutcome::Refuse(_) => super::steps::StepOutcome::Refused,
+        };
+        step.errand = handsoff.errand_for_session(&step.session).await;
+        if let Some((current, why)) = handsoff.mission.current_step(&step.session).await {
+            step.step = Some(current);
+            step.why = why;
+        }
+        handsoff.steps.record(step).await;
+    }
     if outcome == GateOutcome::Proceed
         && let Some(mut expected) = expected
     {

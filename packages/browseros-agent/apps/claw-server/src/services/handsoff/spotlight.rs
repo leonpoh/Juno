@@ -54,7 +54,29 @@ pub fn hint_for(item: &AllowItem) -> String {
 
 /// Brings the item's tab forward and points at its control.
 pub async fn show(browser: &BrowserSession, item: &AllowItem) -> ShowOutcome {
-    let page = match (item.page, item.browser_tab_id) {
+    show_target(
+        browser,
+        item.page,
+        item.browser_tab_id,
+        &item.target.clone().unwrap_or_default(),
+        &hint_for(item),
+        true,
+    )
+    .await
+}
+
+/// Points at a control in a tab, found by node, selector, or role and name. `activate` brings
+/// the tab to the front first; without it the ring is drawn wherever the tab is (Activity uses
+/// that on hover, and activates on click).
+pub async fn show_target(
+    browser: &BrowserSession,
+    page: Option<u32>,
+    tab: Option<i64>,
+    target: &super::allow::ItemTarget,
+    hint: &str,
+    activate: bool,
+) -> ShowOutcome {
+    let page = match (page, tab) {
         (Some(page), _) => Some(PageId(page)),
         (None, Some(tab)) => browser
             .pages
@@ -69,18 +91,18 @@ pub async fn show(browser: &BrowserSession, item: &AllowItem) -> ShowOutcome {
     let Some(info) = browser.pages.get_info(page.clone()).await else {
         return ShowOutcome::NoTab;
     };
-    if let Err(error) = browser
-        .cdp("Browser.activateTab", json!({"tabId": info.tab_id.0}), None)
-        .await
+    if activate
+        && let Err(error) = browser
+            .cdp("Browser.activateTab", json!({"tabId": info.tab_id.0}), None)
+            .await
     {
-        tracing::debug!(%error, "could not bring the item's tab to the front");
+        tracing::debug!(%error, "could not bring the tab to the front");
     }
     let Ok(session) = browser.pages.get_session(page).await else {
         return ShowOutcome::TabOnly;
     };
-    let target = item.target.clone().unwrap_or_default();
     let args = [
-        Value::String(hint_for(item)),
+        Value::String(hint.to_string()),
         target.css.clone().map_or(Value::Null, Value::String),
         Value::String(target.role.clone()),
         Value::String(target.name.clone()),

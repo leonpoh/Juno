@@ -125,6 +125,11 @@ pub fn router(state: AppState) -> Router<AppState> {
             "/api/v1/handsoff/browser-profiles",
             get(handsoff::browser_profiles).post(handsoff::assign_browser_profile),
         )
+        .route("/api/v1/handsoff/steps", get(handsoff::steps))
+        .route(
+            "/api/v1/handsoff/steps/{id}/show",
+            post(handsoff::step_show),
+        )
         .route("/api/v1/handsoff/proofs", get(handsoff::proofs))
         .route(
             "/api/v1/handsoff/proofs/{id}/screenshot",

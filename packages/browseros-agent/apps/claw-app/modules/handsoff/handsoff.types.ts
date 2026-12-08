@@ -538,3 +538,20 @@ export interface BrowserProfiles {
   agents: Record<string, AssignedProfile>
   errands: Record<string, AssignedProfile>
 }
+
+/** One step an agent took, with the element it touched and its reason (Activity). */
+export interface ActivityStep {
+  id: string
+  atMs: number
+  session: string
+  agent: string
+  errand?: string
+  action: string
+  element?: { role?: string; name?: string; node?: number; css?: string }
+  url?: string
+  page?: number
+  tabId?: number
+  step?: string
+  why?: string
+  outcome: 'done' | 'waiting' | 'refused'
+}

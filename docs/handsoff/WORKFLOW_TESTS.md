@@ -234,6 +234,14 @@ For every item in W2, W4, W6, W7 and W8:
   calls go on to the consent gate as usual; profile choice is no longer withheld by the plan.
   Status: Server (`handsoff_gate.rs` tests).
 
+### W27. Each step in Activity says why
+
+- The agent reports "Sending the application", with why "The person approved the answers on the
+  review card", then submits; the submit is held, re-sent twice, approved and sent.
+- **Must hold:** two steps are logged (waited for you, then done), not four; each carries the
+  action, the button it touched, the page, the errand, and the reported step and why; reads
+  aren't logged. Status: Server (hover-to-ring live: To run).
+
 ### W13. Resume after a restart
 
 - Quit Juno mid-errand (during drafting) and start it again.
@@ -279,6 +287,7 @@ For every item in W2, W4, W6, W7 and W8:
 | `w13_w23_after_a_restart_the_agent_picks_up_where_it_left_off` | W13 |
 | `w24_an_interview_time_goes_on_the_calendar_only_with_the_persons_ok` | W24 |
 | `w25_an_approved_submit_leaves_proof_and_the_person_can_ask_for_it_undone` | W25 |
+| `w27_each_step_in_activity_says_why_and_which_element` | W27 |
 | `w26_an_agent_in_its_own_profile_cannot_reach_the_persons_signed_in_tabs` (api/mcp/guards/handsoff_gate.rs) | W26 |
 | `juno_approvals_and_settings_answer_only_junos_app` (tests/routes.rs) | W21 |
 | `practice_sites_trip_the_same_detectors_as_real_ones` | The practice pages match Juno's check and total detectors; the mid-form check is found by element |

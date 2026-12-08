@@ -38,6 +38,8 @@
 //!                     its confirmation lines and a screenshot; the person's Undo asks an agent.
 //!  every browser call ─► agent_profiles: an agent or errand the person gave its own browser
 //!                     profile works only there (checked in handsoff_gate before the gate).
+//!  every step but a read ─► steps::Steps (steps.jsonl): what, which element, outcome, and the
+//!                     agent's reported step and why, for Activity ("Show me" rings the element).
 //!  juno_calendar ─► calendar::Calendar (calendar.json): holds go on only from the person's card,
 //!                     agents see others' plans as Busy; reminders ride the watch runner's tick.
 //!  inbox items carry the exact control (ItemTarget) ─► spotlight ("Show me" in the live tab).
@@ -82,6 +84,7 @@ pub mod rules;
 pub mod settings;
 mod settings_tool;
 pub mod spotlight;
+pub mod steps;
 pub mod store;
 pub mod tools;
 pub mod untrusted;
@@ -134,6 +137,7 @@ pub struct Handsoff {
     pub calendar: calendar::Calendar,
     pub proofs: proof::Proofs,
     pub browser_profiles: agent_profiles::ProfileAssignments,
+    pub steps: steps::Steps,
     fills: Mutex<HashMap<u32, PageFills>>,
 }
 
@@ -165,6 +169,7 @@ impl Handsoff {
             calendar: calendar::Calendar::open(store.clone()),
             proofs: proof::Proofs::open(store.clone()),
             browser_profiles: agent_profiles::ProfileAssignments::open(store.clone()),
+            steps: steps::Steps::open(store.clone()),
             store,
             fills: Mutex::new(HashMap::new()),
         }

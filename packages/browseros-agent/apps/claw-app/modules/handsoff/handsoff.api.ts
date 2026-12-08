@@ -18,6 +18,7 @@ import type {
   AccountRequest,
   AccountSettings,
   AccountStatus,
+  ActivityStep,
   AgentAction,
   AgentNote,
   AgentsData,
@@ -208,6 +209,26 @@ export function useWatchChange() {
         method: 'POST',
         body: JSON.stringify({ active }),
       }),
+  )
+}
+
+/** Steps agents took, newest first; one errand's when given. */
+export function useSteps(errand?: string) {
+  return useQuery({
+    queryKey: [...KEY, 'steps', errand ?? ''],
+    queryFn: () =>
+      call<{ steps: ActivityStep[] }>(
+        `/steps?limit=60${errand ? `&errand=${encodeURIComponent(errand)}` : ''}`,
+      ),
+    refetchInterval: 5_000,
+  })
+}
+
+/** Rings a step's element in its tab; `activate` brings the tab forward. */
+export function showStep(id: string, activate: boolean) {
+  return call<{ shown: 'pointed' | 'tab' | 'no_tab'; error?: string }>(
+    `/steps/${encodeURIComponent(id)}/show`,
+    { method: 'POST', body: JSON.stringify({ activate }) },
   )
 }
 

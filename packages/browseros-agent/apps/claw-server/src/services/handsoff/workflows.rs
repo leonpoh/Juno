@@ -1319,3 +1319,68 @@ async fn w25_an_approved_submit_leaves_proof_and_the_person_can_ask_for_it_undon
                     == Some("Withdrew the application on the candidate page"))
     );
 }
+
+#[tokio::test]
+async fn w27_each_step_in_activity_says_why_and_which_element() {
+    use super::steps::StepOutcome;
+    let (_dir, juno) = juno();
+    agent(
+        &juno,
+        "s1",
+        tools::STATUS_TOOL,
+        json!({"errandGoal": "Apply to Practice Co.",
+        "goal": "Apply", "step": "Sending the application", "site": FORM,
+        "why": "The person approved the answers on the review card"}),
+    )
+    .await;
+
+    // A held submit is one step however often the agent re-sends it, then one more when done.
+    for _ in 0..3 {
+        assert!(matches!(
+            gate(&juno, click("s1", FORM, "Submit application")).await,
+            GateOutcome::Hold { .. }
+        ));
+    }
+    person(&juno, "Submit", DecisionAction::Approve, None, None).await;
+    assert_eq!(
+        gate(&juno, click("s1", FORM, "Submit application")).await,
+        GateOutcome::Proceed
+    );
+
+    let steps = juno.steps.recent(10, None, None);
+    assert_eq!(steps.len(), 2);
+    let done = &steps[0];
+    assert_eq!(done.outcome, StepOutcome::Done);
+    assert_eq!(steps[1].outcome, StepOutcome::Waiting);
+    assert_eq!(
+        done.action,
+        "Submit \"Submit application\" on careers.practice.test"
+    );
+    assert_eq!(done.step.as_deref(), Some("Sending the application"));
+    assert_eq!(
+        done.why.as_deref(),
+        Some("The person approved the answers on the review card")
+    );
+    let element = done.element.clone().unwrap_or_default();
+    assert_eq!(
+        (element.role.as_str(), element.name.as_str()),
+        ("button", "Submit application")
+    );
+    assert_eq!(done.page, Some(1));
+    assert!(done.errand.is_some());
+
+    // A new report changes the reason for the steps after it; reads are not logged.
+    agent(
+        &juno,
+        "s1",
+        tools::STATUS_TOOL,
+        json!({"goal": "Apply", "step": "Checking the confirmation"}),
+    )
+    .await;
+    let mut read = click("s1", FORM, "Read");
+    read.input.tool = "snapshot".into();
+    read.input.act_kind = None;
+    read.input.target = None;
+    gate(&juno, read).await;
+    assert_eq!(juno.steps.recent(10, None, None).len(), 2);
+}

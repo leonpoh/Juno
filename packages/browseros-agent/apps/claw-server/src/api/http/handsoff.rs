@@ -483,6 +483,66 @@ pub(super) async fn assign_browser_profile(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Deserialize)]
+pub(super) struct StepsQuery {
+    limit: Option<usize>,
+    errand: Option<String>,
+    agent: Option<String>,
+}
+
+/// GET /api/v1/handsoff/steps: each step agents took, newest first, with its reason.
+pub(super) async fn steps(
+    State(state): State<AppState>,
+    Query(query): Query<StepsQuery>,
+) -> Json<Value> {
+    let limit = query.limit.unwrap_or(100).min(500);
+    Json(json!({
+        "steps": state.handsoff.steps.recent(limit, query.errand.as_deref(), query.agent.as_deref()),
+    }))
+}
+
+#[derive(Deserialize, Default)]
+pub(super) struct StepShow {
+    #[serde(default)]
+    activate: bool,
+}
+
+/// POST /api/v1/handsoff/steps/{id}/show: rings the element a step touched in its tab, with the
+/// agent's reason beside it. `activate` brings the tab forward (a click); hover only draws.
+pub(super) async fn step_show(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    body: Option<Json<StepShow>>,
+) -> Result<Json<Value>, StatusCode> {
+    let step = state.handsoff.steps.get(&id).ok_or(StatusCode::NOT_FOUND)?;
+    let Some(browser) = state.browser.session().await else {
+        return Ok(Json(
+            json!({"shown": "no_tab", "error": "The browser isn't connected."}),
+        ));
+    };
+    let activate = body.is_some_and(|Json(body)| body.activate);
+    let hint = match &step.why {
+        Some(why) => format!("{}: {why}", step.agent),
+        None => format!("{} acted here", step.agent),
+    };
+    let target = step.element.clone().unwrap_or_default();
+    let shown = match crate::services::handsoff::spotlight::show_target(
+        &browser,
+        step.page,
+        step.tab_id,
+        &target,
+        &hint,
+        activate,
+    )
+    .await
+    {
+        crate::services::handsoff::spotlight::ShowOutcome::Pointed => "pointed",
+        crate::services::handsoff::spotlight::ShowOutcome::TabOnly => "tab",
+        crate::services::handsoff::spotlight::ShowOutcome::NoTab => "no_tab",
+    };
+    Ok(Json(json!({"shown": shown})))
+}
+
 /// GET /api/v1/handsoff/proofs: proof of every irreversible step, newest first.
 pub(super) async fn proofs(State(state): State<AppState>) -> Json<Value> {
     let proofs = state.handsoff.proofs.list().await;

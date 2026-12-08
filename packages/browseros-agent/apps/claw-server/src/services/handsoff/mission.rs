@@ -73,6 +73,9 @@ pub struct AgentStatus {
     pub goal: String,
     /// Intent, not clicks: "Filling in Grab's Workday application, page 3 of 6".
     pub step: String,
+    /// Why, in one line: shown beside each action it takes until the next report.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
     #[serde(default)]
     pub progress: Option<Progress>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -319,6 +322,16 @@ impl Mission {
         let errand = errand.clone();
         self.save(&state);
         errand
+    }
+
+    /// The step and reason this session reported last, for the activity log.
+    pub async fn current_step(&self, session: &str) -> Option<(String, Option<String>)> {
+        let errand = self.errand_of_session(session).await?;
+        errand
+            .agents
+            .into_iter()
+            .find(|agent| agent.session == session)
+            .map(|agent| (agent.step, agent.why))
     }
 
     pub async fn errand_of_session(&self, session: &str) -> Option<Errand> {
@@ -583,6 +596,7 @@ mod tests {
             agent: "Claude".into(),
             goal: "Apply to 10 jobs".into(),
             step: step.into(),
+            why: None,
             progress: Some(Progress { done: 1, total: 10 }),
             blocker: None,
             next_ask: None,

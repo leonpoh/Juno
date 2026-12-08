@@ -23,6 +23,7 @@ import {
 import { byLane } from '@/modules/handsoff/handsoff.helpers'
 import { AgentDetail, ErrandCardView } from './Home'
 import { ItemCard } from './Inbox'
+import { StepList } from './StepList'
 
 export function ErrandPage() {
   useHandsoffLive()
@@ -101,6 +102,9 @@ export function ErrandPage() {
           ))}
         </section>
       )}
+      <div className="mt-6">
+        <StepList errand={errandId} />
+      </div>
     </Page>
   )
 }
