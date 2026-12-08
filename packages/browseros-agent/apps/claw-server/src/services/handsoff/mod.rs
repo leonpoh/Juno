@@ -36,6 +36,8 @@
 //!                     claims and jobs to the agent's new session after a restart.
 //!  irreversible step let through ─► proof::Proofs (proofs.json + proofs/): the page afterwards,
 //!                     its confirmation lines and a screenshot; the person's Undo asks an agent.
+//!  every browser call ─► agent_profiles: an agent or errand the person gave its own browser
+//!                     profile works only there (checked in handsoff_gate before the gate).
 //!  juno_calendar ─► calendar::Calendar (calendar.json): holds go on only from the person's card,
 //!                     agents see others' plans as Busy; reminders ride the watch runner's tick.
 //!  inbox items carry the exact control (ItemTarget) ─► spotlight ("Show me" in the live tab).
@@ -50,6 +52,7 @@
 
 pub mod accounts;
 mod accounts_tool;
+pub mod agent_profiles;
 pub mod agents;
 pub mod allow;
 pub mod audit;
@@ -130,6 +133,7 @@ pub struct Handsoff {
     pub memory: memory::Memory,
     pub calendar: calendar::Calendar,
     pub proofs: proof::Proofs,
+    pub browser_profiles: agent_profiles::ProfileAssignments,
     fills: Mutex<HashMap<u32, PageFills>>,
 }
 
@@ -160,6 +164,7 @@ impl Handsoff {
             memory: memory::Memory::open(store.clone()),
             calendar: calendar::Calendar::open(store.clone()),
             proofs: proof::Proofs::open(store.clone()),
+            browser_profiles: agent_profiles::ProfileAssignments::open(store.clone()),
             store,
             fills: Mutex::new(HashMap::new()),
         }

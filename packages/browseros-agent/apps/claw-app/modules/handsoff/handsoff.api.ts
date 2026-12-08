@@ -22,7 +22,9 @@ import type {
   AgentNote,
   AgentsData,
   AllowInbox,
+  AssignedProfile,
   AuditRecord,
+  BrowserProfiles,
   CalendarEvent,
   ItemDecision,
   JobAction,
@@ -206,6 +208,25 @@ export function useWatchChange() {
         method: 'POST',
         body: JSON.stringify({ active }),
       }),
+  )
+}
+
+/** The browser's profiles, and which agents and errands work in one of their own. */
+export function useBrowserProfiles() {
+  return useQuery({
+    queryKey: [...KEY, 'browser-profiles'],
+    queryFn: () => call<BrowserProfiles>('/browser-profiles'),
+  })
+}
+
+export function useAssignProfile() {
+  return useHandsoffMutation(
+    (body: {
+      agent?: string
+      errand?: string
+      profile: AssignedProfile | null
+    }) =>
+      call('/browser-profiles', { method: 'POST', body: JSON.stringify(body) }),
   )
 }
 

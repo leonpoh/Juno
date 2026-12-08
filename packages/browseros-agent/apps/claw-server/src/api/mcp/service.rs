@@ -1297,12 +1297,22 @@ impl ClawMcpService {
             return;
         }
         let mut changes = self.state.ultrafast.subscribe();
+        // Juno: giving an agent its own browser profile also changes what agents may list.
+        let mut profiles = self.state.handsoff.browser_profiles.subscribe();
         tokio::spawn(async move {
             let mut liveness = tokio::time::interval(TOOL_LIST_WATCH_LIVENESS);
             liveness.tick().await;
             loop {
                 tokio::select! {
                     changed = changes.changed() => {
+                        if changed.is_err()
+                            || peer.is_transport_closed()
+                            || peer.notify_tool_list_changed().await.is_err()
+                        {
+                            return;
+                        }
+                    }
+                    changed = profiles.changed() => {
                         if changed.is_err()
                             || peer.is_transport_closed()
                             || peer.notify_tool_list_changed().await.is_err()
@@ -1423,11 +1433,22 @@ impl ServerHandler for ClawMcpService {
             return Ok(());
         }
         let mut changes = self.state.ultrafast.subscribe();
+        let mut profiles = self.state.handsoff.browser_profiles.subscribe();
         let mut run_definition =
             playwright::RunDefinition::watch(self.playwright.as_ref(), &self.state);
         loop {
             tokio::select! {
                 () = context.cancelled() => return Ok(()),
+                // Juno: an agent given its own browser profile may now list profile choice.
+                changed = profiles.changed() => {
+                    if changed.is_err() {
+                        context.cancelled().await;
+                        return Ok(());
+                    }
+                    if context.sink().notify_tool_list_changed().await.is_err() {
+                        return Ok(());
+                    }
+                },
                 changed = run_definition.changed() => {
                     if changed.is_err() {
                         context.cancelled().await;

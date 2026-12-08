@@ -7,7 +7,7 @@
  * shows what it spent today against its token allowance, its sub-agents underneath, and one
  * click to pause, resume or remove it. The browser enforces all of it: a paused agent's next
  * page action is refused, and pausing a parent stops its sub-agents, which can never have more
- * room than their parent. Rules for one agent live in Permissions; connecting a new agent is in
+ * room than their parent. Each agent can be given its own browser profile. Rules for one agent live in Permissions; connecting a new agent is in
  * Connections.
  */
 
@@ -26,6 +26,7 @@ import {
 } from '@/modules/handsoff/handsoff.api'
 import { ago, formatTokens } from '@/modules/handsoff/handsoff.helpers'
 import type { AgentView } from '@/modules/handsoff/handsoff.types'
+import { BrowserProfilePicker } from './BrowserProfilePicker'
 
 export function Agents() {
   useHandsoffLive()
@@ -149,6 +150,7 @@ function AgentRow({ agent }: { agent: AgentView }) {
         </p>
       )}
       <TokenUse agent={agent} />
+      <BrowserProfilePicker agent={agent.name} parent={agent.parent} />
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {agent.removed ? (
           <Button size="sm" variant="outline" onClick={() => act('restore')}>

@@ -10,7 +10,7 @@ use crate::{
         effects::handsoff_checks,
     },
     services::handsoff::{
-        Handsoff,
+        Handsoff, agent_profiles,
         allow::LabelledValue,
         classify::{ActionInput, PageControl},
         files::{ProfileCv, format_bytes},
@@ -193,9 +193,38 @@ pub(crate) async fn upload_preview(
 
 /// The dispatch guard. Builds a [`GateRequest`] from an MCP tool call and maps the outcome to the
 /// agent's result: a refusal is an error, a hold is a normal result carrying the request id.
+/// Holds an agent to the browser profile the person gave it (or its errand), reads included:
+/// see `services::handsoff::agent_profiles`. Calls that don't touch the browser pass.
+async fn profile_guard(call: &ToolCall) -> Option<ToolResult> {
+    let tool = call.tool().name;
+    let manages = matches!(tool, "browser_target" | "browser_profiles");
+    if call.view.is_none() && !manages {
+        return None;
+    }
+    let handsoff = &call.state.handsoff;
+    let agent = call.identity.as_ref()?.agent_label.clone();
+    let session = call.session_id.to_string();
+    let errand = handsoff.errand_for_session(&session).await;
+    let required = handsoff
+        .browser_profiles
+        .required(&agent, errand.as_deref())
+        .await?;
+    let bound = call
+        .view
+        .as_ref()
+        .and_then(|view| view.binding())
+        .map(|binding| binding.intent.browser_profile_id.as_str().to_string());
+    agent_profiles::check(tool, &call.raw_args, &required, bound.as_deref())
+        .err()
+        .map(ToolResult::error)
+}
+
 pub fn guard(call: &ToolCall) -> BoxFuture<'_, Option<ToolResult>> {
     Box::pin(async move {
         let tool = call.tool().name;
+        if let Some(refused) = profile_guard(call).await {
+            return Some(refused);
+        }
         if tool == "payment_cards" {
             return wallet(call, &call.raw_args, extract_page_id(call))
                 .await
@@ -441,5 +470,84 @@ pub async fn gate_primitive(
         GateOutcome::Hold { message, .. } => Err(format!(
             "{message} This step was inside a script: once approved, run the same script again."
         )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        api::mcp::{
+            service::capture_view,
+            test_support::{ProfileConnection, current_session, tool_call},
+        },
+        services::handsoff::agent_profiles::{AssignedProfile, Subject},
+    };
+
+    /// W26: an agent the person gave its own profile can't read or act in the person's Default
+    /// profile, can't switch back to it, and works normally once it is in its own.
+    #[tokio::test]
+    async fn w26_an_agent_in_its_own_profile_cannot_reach_the_persons_signed_in_tabs()
+    -> anyhow::Result<()> {
+        let browser = current_session(ProfileConnection::new());
+        browser.pages.list().await?;
+        let call_in = |tool: &'static str, args: Value, bound: bool| {
+            let browser = browser.clone();
+            async move {
+                let mut call = tool_call(tool, args).await?;
+                let binding = bound.then(|| ProfileConnection::binding("research", 1, 1));
+                call.browser_session = Some(browser.clone());
+                call.view = Some(capture_view(&call.state, browser, binding, false).await);
+                anyhow::Ok(call)
+            }
+        };
+
+        // Without an assignment nothing changes: the agent reads the person's tabs as before.
+        let call = call_in("tabs", json!({"action": "list"}), false).await?;
+        assert!(profile_guard(&call).await.is_none());
+
+        // The person gives Codex the Research profile.
+        let call = call_in("tabs", json!({"action": "list"}), false).await?;
+        let handsoff = &call.state.handsoff;
+        handsoff
+            .browser_profiles
+            .set(
+                &Subject::Agent("Codex".into()),
+                Some(AssignedProfile {
+                    id: "research".into(),
+                    name: "Research".into(),
+                }),
+            )
+            .await;
+        // Profile choice is no longer withheld, whatever the plan.
+        assert!(
+            !call
+                .state
+                .withheld_features()
+                .contains(browseros_core::NativeFeature::ProfileTargeting)
+        );
+        let refused = profile_guard(&call)
+            .await
+            .unwrap_or_else(|| panic!("the person's tabs are out of reach"));
+        assert!(refused.is_error);
+
+        // Leaving for the Default profile is refused; choosing Research is not.
+        let mut clear = call_in("browser_target", json!({"action": "clear"}), true).await?;
+        clear.state = call.state.clone();
+        assert!(profile_guard(&clear).await.is_some());
+        let mut choose = call_in(
+            "browser_target",
+            json!({"action": "set", "browserProfileId": "research"}),
+            false,
+        )
+        .await?;
+        choose.state = call.state.clone();
+        assert!(profile_guard(&choose).await.is_none());
+
+        // Bound to Research, page work goes on to the consent gate as usual.
+        let mut inside = call_in("tabs", json!({"action": "list"}), true).await?;
+        inside.state = call.state.clone();
+        assert!(profile_guard(&inside).await.is_none());
+        Ok(())
     }
 }

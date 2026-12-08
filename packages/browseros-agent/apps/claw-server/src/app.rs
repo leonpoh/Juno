@@ -414,7 +414,12 @@ impl AppState {
     /// same tool-list change that ultrafast sends.
     #[must_use]
     pub fn withheld_features(&self) -> browseros_core::WithheldFeatures {
-        if self.config.mode.is_hosted() || self.ultrafast.is_on() {
+        // Juno: once the person gives an agent or errand its own profile, profile choice is how
+        // that agent stays out of the person's signed-in profile, so it's never withheld then.
+        if self.config.mode.is_hosted()
+            || self.ultrafast.is_on()
+            || self.handsoff.browser_profiles.in_use()
+        {
             browseros_core::WithheldFeatures::none()
         } else {
             browseros_core::WithheldFeatures::none()

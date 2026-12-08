@@ -46,3 +46,6 @@ New files of our own (`handsoff_*`, `handsoff-*`) don't need listing.
 | 2026-12-08 | `apps/claw-server/src/api/http/mod.rs` | `/api/v1/handsoff/proofs`, `/proofs/{id}/screenshot`, `/proofs/{id}/undo` routes | Proof and undo |
 | 2026-12-08 | `apps/claw-server/tests/routes.rs`, `tests/fixtures/free_path/*.txt` | Expect `juno_proof` | Proof and undo |
 | 2026-12-08 | `apps/claw-app/screens/audit/Audit.tsx` | Juno's proof list above the task history | Proof and undo |
+| 2026-12-08 | `apps/claw-server/src/app.rs` | `withheld_features`: profile choice isn't withheld once the person gives an agent or errand its own profile | Separate profiles |
+| 2026-12-08 | `apps/claw-server/src/api/mcp/service.rs` | Both tool-list watchers also notify when Juno's profile assignments start or stop | Separate profiles |
+| 2026-12-08 | `apps/claw-server/src/api/http/mod.rs` | `/api/v1/handsoff/browser-profiles` route | Separate profiles |

@@ -341,12 +341,19 @@ async fn status(handsoff: &Handsoff, session: &str, agent: &str, args: &Value) -
     };
     let watch_hits = handsoff.watches.waiting_hits(agent).await;
     let undo_requests = handsoff.proofs.asked().await.len();
+    let browser_profile = handsoff
+        .browser_profiles
+        .required(agent, Some(&errand.id))
+        .await
+        .map(|required| json!({"name": required.profile.name, "browserProfileId": required.profile.id,
+            "note": "Work only in this browser profile: browser_target set with this browserProfileId before any page work."}));
     text(
         json!({
             "errand": errand.id,
             "state": state,
             "watchHits": watch_hits,
             "undoRequests": undo_requests,
+            "browserProfile": browser_profile,
             "tokens": tokens.as_ref().map(|standing| json!({
                 "usedToday": standing.used_today,
                 "allowanceToday": standing.allowance,

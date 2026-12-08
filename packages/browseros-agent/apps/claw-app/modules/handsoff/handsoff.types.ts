@@ -525,3 +525,16 @@ export interface Proof {
     finishedMs?: number
   }
 }
+
+/** A browser profile the person can give an agent or errand: its own cookies and logins. */
+export interface AssignedProfile {
+  id: string
+  name: string
+}
+
+export interface BrowserProfiles {
+  profiles: { id: string; name: string; directory: string; loaded: boolean }[]
+  error?: string | null
+  agents: Record<string, AssignedProfile>
+  errands: Record<string, AssignedProfile>
+}

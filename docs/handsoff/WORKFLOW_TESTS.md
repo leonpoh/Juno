@@ -226,6 +226,14 @@ For every item in W2, W4, W6, W7 and W8:
   for; once asked, `juno_status` shows it, one agent takes it (a second can't), and its outcome
   reaches the person as an Update. Status: Server (live capture: To run).
 
+### W26. An agent in its own profile can't reach the person's tabs
+
+- The person gives Codex the "Research" browser profile on the Agents page.
+- **Must hold:** before, nothing changes; after, Codex's `tabs list` in the Default profile is
+  refused, as is `browser_target clear`; choosing Research is allowed; once bound to Research its
+  calls go on to the consent gate as usual; profile choice is no longer withheld by the plan.
+  Status: Server (`handsoff_gate.rs` tests).
+
 ### W13. Resume after a restart
 
 - Quit Juno mid-errand (during drafting) and start it again.
@@ -271,6 +279,7 @@ For every item in W2, W4, W6, W7 and W8:
 | `w13_w23_after_a_restart_the_agent_picks_up_where_it_left_off` | W13 |
 | `w24_an_interview_time_goes_on_the_calendar_only_with_the_persons_ok` | W24 |
 | `w25_an_approved_submit_leaves_proof_and_the_person_can_ask_for_it_undone` | W25 |
+| `w26_an_agent_in_its_own_profile_cannot_reach_the_persons_signed_in_tabs` (api/mcp/guards/handsoff_gate.rs) | W26 |
 | `juno_approvals_and_settings_answer_only_junos_app` (tests/routes.rs) | W21 |
 | `practice_sites_trip_the_same_detectors_as_real_ones` | The practice pages match Juno's check and total detectors; the mid-form check is found by element |
 

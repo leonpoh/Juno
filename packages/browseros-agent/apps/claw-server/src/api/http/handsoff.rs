@@ -408,6 +408,81 @@ pub(super) async fn memory_forget(
     }
 }
 
+/// GET /api/v1/handsoff/browser-profiles: the browser's profiles, and which agents and errands
+/// the person gave one of them.
+pub(super) async fn browser_profiles(State(state): State<AppState>) -> Json<Value> {
+    let (profiles, error) = match wallet_view(&state).await {
+        Some(view) => match view.list_profiles().await {
+            Ok(profiles) => (
+                profiles
+                    .into_iter()
+                    .map(|profile| {
+                        json!({"id": profile.browser_profile_id, "name": profile.name,
+                               "directory": profile.directory, "loaded": profile.loaded})
+                    })
+                    .collect::<Vec<_>>(),
+                None,
+            ),
+            Err(error) => (Vec::new(), Some(error.to_string())),
+        },
+        None => (Vec::new(), Some("The browser isn't running.".to_string())),
+    };
+    let assignments = &state.handsoff.browser_profiles;
+    Json(json!({
+        "profiles": profiles,
+        "error": error,
+        "agents": assignments.agents().await,
+        "errands": assignments.errands().await,
+    }))
+}
+
+#[derive(Deserialize)]
+pub(super) struct ProfileAssignment {
+    agent: Option<String>,
+    errand: Option<String>,
+    /// `null` returns the agent or errand to the person's own Default profile.
+    profile: Option<crate::services::handsoff::agent_profiles::AssignedProfile>,
+}
+
+/// POST /api/v1/handsoff/browser-profiles: the person gives an agent or errand its own profile.
+pub(super) async fn assign_browser_profile(
+    State(state): State<AppState>,
+    Json(body): Json<ProfileAssignment>,
+) -> Result<StatusCode, (StatusCode, Json<Value>)> {
+    use crate::services::handsoff::agent_profiles::Subject;
+    let subject = match (body.agent, body.errand) {
+        (Some(agent), None) => Subject::Agent(agent),
+        (None, Some(errand)) => Subject::Errand(errand),
+        _ => {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                Json(json!({"error": "Name one agent or one errand."})),
+            ));
+        }
+    };
+    let (who, agent) = match &subject {
+        Subject::Agent(name) => (name.clone(), Some(name.clone())),
+        Subject::Errand(id) => (format!("errand {id}"), None),
+    };
+    let to = body.profile.as_ref().map_or_else(
+        || "your own profile".to_string(),
+        |profile| format!("profile \"{}\"", profile.name),
+    );
+    state
+        .handsoff
+        .browser_profiles
+        .set(&subject, body.profile)
+        .await;
+    let mut audit = AuditRecord::new(
+        AuditEvent::RuleChanged,
+        format!("{who} now works in {to}"),
+        "person",
+    );
+    audit.agent = agent;
+    state.handsoff.audit.record(&audit);
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// GET /api/v1/handsoff/proofs: proof of every irreversible step, newest first.
 pub(super) async fn proofs(State(state): State<AppState>) -> Json<Value> {
     let proofs = state.handsoff.proofs.list().await;
