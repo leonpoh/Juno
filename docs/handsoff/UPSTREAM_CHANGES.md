@@ -42,3 +42,7 @@ New files of our own (`handsoff_*`, `handsoff-*`) don't need listing.
 | 2026-12-08 | `apps/claw-server/tests/routes.rs`, `tests/fixtures/free_path/*.txt` | Expect `juno_memory` and `juno_resume` | Memory and resume |
 | 2026-12-08 | `apps/claw-server/src/api/http/mod.rs` | `/api/v1/handsoff/calendar`, `/calendar/{id}` and `/calendar/{id}/ics` routes | Calendar |
 | 2026-12-08 | `apps/claw-server/tests/routes.rs`, `tests/fixtures/free_path/*.txt` | Expect `juno_calendar` | Calendar |
+| 2026-12-08 | `apps/claw-server/src/api/mcp/dispatch.rs`, `api/mcp/effects/mod.rs` | `handsoff-proof` effect after `handsoff-files` | Proof and undo |
+| 2026-12-08 | `apps/claw-server/src/api/http/mod.rs` | `/api/v1/handsoff/proofs`, `/proofs/{id}/screenshot`, `/proofs/{id}/undo` routes | Proof and undo |
+| 2026-12-08 | `apps/claw-server/tests/routes.rs`, `tests/fixtures/free_path/*.txt` | Expect `juno_proof` | Proof and undo |
+| 2026-12-08 | `apps/claw-app/screens/audit/Audit.tsx` | Juno's proof list above the task history | Proof and undo |

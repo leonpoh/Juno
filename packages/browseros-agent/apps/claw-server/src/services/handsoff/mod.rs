@@ -34,6 +34,8 @@
 //!  juno_memory ─► memory::Memory (memory.json): agents' notes per site/errand, no secrets, shown
 //!                     to the person. juno_resume ─► Mission::resume moves an unfinished errand, its
 //!                     claims and jobs to the agent's new session after a restart.
+//!  irreversible step let through ─► proof::Proofs (proofs.json + proofs/): the page afterwards,
+//!                     its confirmation lines and a screenshot; the person's Undo asks an agent.
 //!  juno_calendar ─► calendar::Calendar (calendar.json): holds go on only from the person's card,
 //!                     agents see others' plans as Busy; reminders ride the watch runner's tick.
 //!  inbox items carry the exact control (ItemTarget) ─► spotlight ("Show me" in the live tab).
@@ -71,6 +73,8 @@ mod page_tools_tool;
 mod pay_tool;
 pub mod payments;
 pub mod profile;
+pub mod proof;
+mod proof_tool;
 pub mod rules;
 pub mod settings;
 mod settings_tool;
@@ -125,6 +129,7 @@ pub struct Handsoff {
     pub watches: watch::Watches,
     pub memory: memory::Memory,
     pub calendar: calendar::Calendar,
+    pub proofs: proof::Proofs,
     fills: Mutex<HashMap<u32, PageFills>>,
 }
 
@@ -154,6 +159,7 @@ impl Handsoff {
             watches: watch::Watches::open(store.clone()),
             memory: memory::Memory::open(store.clone()),
             calendar: calendar::Calendar::open(store.clone()),
+            proofs: proof::Proofs::open(store.clone()),
             store,
             fills: Mutex::new(HashMap::new()),
         }

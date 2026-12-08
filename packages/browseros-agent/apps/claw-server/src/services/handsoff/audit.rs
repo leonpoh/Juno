@@ -41,8 +41,11 @@ pub enum AuditEvent {
     MailSent,
     /// A setting changed with the person's approval (or was undone by them).
     SettingChanged,
-    CalendarHold,
     SettingUndone,
+    /// The person approved a calendar hold an agent asked for.
+    CalendarHold,
+    /// The person asked for an irreversible step to be undone.
+    UndoAsked,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

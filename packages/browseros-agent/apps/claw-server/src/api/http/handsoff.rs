@@ -408,6 +408,65 @@ pub(super) async fn memory_forget(
     }
 }
 
+/// GET /api/v1/handsoff/proofs: proof of every irreversible step, newest first.
+pub(super) async fn proofs(State(state): State<AppState>) -> Json<Value> {
+    let proofs = state.handsoff.proofs.list().await;
+    Json(json!({"proofs": proofs.into_iter().take(200).collect::<Vec<_>>()}))
+}
+
+/// GET /api/v1/handsoff/proofs/{id}/screenshot: the page after the step, kept on this computer.
+pub(super) async fn proof_screenshot(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    let Some(name) = state
+        .handsoff
+        .proofs
+        .get(&id)
+        .await
+        .and_then(|proof| proof.screenshot)
+    else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let Ok(bytes) = tokio::fs::read(state.handsoff.proofs.screenshot_path(&name)).await else {
+        return StatusCode::GONE.into_response();
+    };
+    ([(axum::http::header::CONTENT_TYPE, "image/jpeg")], bytes).into_response()
+}
+
+#[derive(Deserialize)]
+pub(super) struct UndoAsk {
+    note: Option<String>,
+}
+
+/// POST /api/v1/handsoff/proofs/{id}/undo: the person asks an agent to undo a step.
+pub(super) async fn proof_undo(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<UndoAsk>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let note = body
+        .note
+        .map(|note| note.trim().to_string())
+        .filter(|note| !note.is_empty());
+    let proof = state
+        .handsoff
+        .proofs
+        .ask_undo(&id, note)
+        .await
+        .map_err(|reason| (StatusCode::CONFLICT, Json(json!({"error": reason}))))?;
+    let mut record = AuditRecord::new(
+        AuditEvent::UndoAsked,
+        format!("Undo asked: {}", proof.action),
+        "person",
+    );
+    record.site = proof.site.clone();
+    record.errand = proof.errand.clone();
+    state.handsoff.audit.record(&record);
+    Ok(Json(json!({"proof": proof})))
+}
+
 /// GET /api/v1/handsoff/calendar: everything on Juno's calendar that hasn't ended.
 pub(super) async fn calendar(State(state): State<AppState>) -> Json<Value> {
     let events = state.handsoff.calendar.upcoming(now_ms(), 200).await;

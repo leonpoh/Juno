@@ -333,6 +333,11 @@ const EFFECTS: &[NamedToolEffect] = &[
         run: effects::handsoff_files::apply,
     },
     NamedToolEffect {
+        // Juno: after an irreversible step the gate let through, the page is kept as proof.
+        name: "handsoff-proof",
+        run: effects::handsoff_proof::apply,
+    },
+    NamedToolEffect {
         name: "helper-discovery",
         run: helper_runtime::discovery,
     },
@@ -2527,6 +2532,7 @@ mod tests {
                 "handsoff-checks",
                 "handsoff-untrusted",
                 "handsoff-files",
+                "handsoff-proof",
                 "helper-discovery",
             ]
         );

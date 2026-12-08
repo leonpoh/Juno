@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/layout/PageHeader'
 import { StatefulButton } from '@/components/motion/button/stateful'
 import { Card } from '@/components/motion/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import { ProofList } from '@/screens/handsoff/ProofList'
 import { newestDraftableId } from '@/screens/skill-draft/skill-draft.helpers'
 import { HISTORY_PAGE_SIZE, useAuditScreenData } from './audit.data'
 
@@ -26,6 +27,8 @@ export function Audit() {
         title="History"
         lede="Everything your AI agents did with neo, newest first. Open a task to see what happened."
       />
+      {/* Juno: proof of irreversible steps, with Undo, above the task history. */}
+      <ProofList />
 
       {showFilters ? (
         <FilterBar

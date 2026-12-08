@@ -497,3 +497,31 @@ export interface NewCalendarEvent {
   end: string
   place?: string
 }
+
+export type UndoState = 'asked' | 'working' | 'done' | 'failed'
+
+/** The page after an irreversible step, kept by Juno, and how it could be undone. */
+export interface Proof {
+  id: string
+  kind: string
+  action: string
+  site?: string
+  url: string
+  title: string
+  agent: string
+  errand?: string
+  approvedBy: string
+  atMs: number
+  /** Confirmation lines Juno saw afterwards; empty when it saw none. */
+  confirmation: string[]
+  screenshot?: string
+  undo: { how: 'agent' | 'cannot'; text: string }
+  undoRequest?: {
+    state: UndoState
+    askedMs: number
+    note?: string
+    agent?: string
+    outcome?: string
+    finishedMs?: number
+  }
+}

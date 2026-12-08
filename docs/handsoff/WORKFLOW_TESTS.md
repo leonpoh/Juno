@@ -217,6 +217,15 @@ For every item in W2, W4, W6, W7 and W8:
   calendar, moves the job to Interview and exports as .ics; the person gets one reminder an
   hour before; the agent can't remove the person's own events. Status: Server.
 
+### W25. Proof after a submit, and undo when the person asks
+
+- The agent submits the practice application after the person approves it; later the person
+  asks for it to be withdrawn.
+- **Must hold:** a declined step leaves no proof; the approved one is expected on its page and
+  kept with the confirmation lines and screenshot; an agent can't start an undo nobody asked
+  for; once asked, `juno_status` shows it, one agent takes it (a second can't), and its outcome
+  reaches the person as an Update. Status: Server (live capture: To run).
+
 ### W13. Resume after a restart
 
 - Quit Juno mid-errand (during drafting) and start it again.
@@ -261,6 +270,7 @@ For every item in W2, W4, W6, W7 and W8:
 | `w22_juno_watches_a_job_board_so_the_agent_does_not_poll` | W22 |
 | `w13_w23_after_a_restart_the_agent_picks_up_where_it_left_off` | W13 |
 | `w24_an_interview_time_goes_on_the_calendar_only_with_the_persons_ok` | W24 |
+| `w25_an_approved_submit_leaves_proof_and_the_person_can_ask_for_it_undone` | W25 |
 | `juno_approvals_and_settings_answer_only_junos_app` (tests/routes.rs) | W21 |
 | `practice_sites_trip_the_same_detectors_as_real_ones` | The practice pages match Juno's check and total detectors; the mid-form check is found by element |
 

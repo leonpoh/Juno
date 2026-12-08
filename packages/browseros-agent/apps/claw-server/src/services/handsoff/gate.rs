@@ -116,7 +116,59 @@ fn describe(request: &GateRequest, kind: ActionKind, site: &str) -> String {
 }
 
 /// Decides one call. Pure with respect to the browser: everything it needs is in `request`.
+///
+/// When an irreversible step goes ahead on a page, Juno expects its result there, so the
+/// `handsoff-proof` effect can keep the page afterwards as proof (see `proof.rs`).
 pub async fn evaluate(handsoff: &Handsoff, request: GateRequest, wait: Duration) -> GateOutcome {
+    let kind = classify(&request.input);
+    let expected = match request.page {
+        Some(page) if kind.irreversible() => {
+            let site = request
+                .target_url
+                .as_deref()
+                .or(request.url.as_deref())
+                .and_then(site_of);
+            Some(super::proof::Expected {
+                session: request.session.clone(),
+                agent: request.agent.clone(),
+                page,
+                kind,
+                action: describe(&request, kind, site.as_deref().unwrap_or("this page")),
+                site,
+                errand: None,
+                approved_by: String::new(),
+                at_ms: now_ms(),
+            })
+        }
+        _ => None,
+    };
+    let outcome = decide(handsoff, request, wait).await;
+    if outcome == GateOutcome::Proceed
+        && let Some(mut expected) = expected
+    {
+        // Every irreversible step that goes ahead was just written to the audit (an approval, a
+        // card's window or a rule), so the newest record says who let it through.
+        expected.approved_by = match handsoff.audit.recent(1).into_iter().next() {
+            Some(record) if record.decided_by == "rule" => record.rule.map_or_else(
+                || "A standing rule".to_string(),
+                |rule| format!("Your rule \"{rule}\""),
+            ),
+            // Payment cards are named by their internal id; the person knows them as their OK.
+            Some(AuditRecord {
+                rule: Some(card), ..
+            }) if card.starts_with("Payment card ") => "Your payment approval".into(),
+            Some(AuditRecord {
+                rule: Some(card), ..
+            }) => card,
+            _ => "Your approval".into(),
+        };
+        expected.errand = handsoff.errand_for_session(&expected.session).await;
+        handsoff.proofs.expect(expected).await;
+    }
+    outcome
+}
+
+async fn decide(handsoff: &Handsoff, request: GateRequest, wait: Duration) -> GateOutcome {
     let kind = classify(&request.input);
     // Juno's own pages (where approvals are given), extension pages and the browser's internal
     // pages are the person's alone: an agent acting there could approve its own requests or

@@ -1194,3 +1194,128 @@ async fn w24_an_interview_time_goes_on_the_calendar_only_with_the_persons_ok() {
     .await;
     assert_eq!(cancelled["removed"], id);
 }
+
+#[tokio::test]
+async fn w25_an_approved_submit_leaves_proof_and_the_person_can_ask_for_it_undone() {
+    use super::proof::UndoState;
+    let (_dir, juno) = juno();
+
+    // 1. A declined submit leaves nothing to prove.
+    let GateOutcome::Hold { .. } = gate(&juno, click("s1", FORM, "Submit")).await else {
+        panic!("submit is held");
+    };
+    person(&juno, "Submit", DecisionAction::Decline, None, None).await;
+    assert!(matches!(
+        gate(&juno, click("s1", FORM, "Submit")).await,
+        GateOutcome::Refuse(_)
+    ));
+    assert!(juno.proofs.take_expected("s1", 1).await.is_none());
+
+    // 2. An approved submit goes ahead, and Juno expects its result on that page.
+    let GateOutcome::Hold { .. } = gate(&juno, click("s1", FORM, "Submit application")).await
+    else {
+        panic!("submit is held");
+    };
+    person(&juno, "Submit", DecisionAction::Approve, None, None).await;
+    assert_eq!(
+        gate(&juno, click("s1", FORM, "Submit application")).await,
+        GateOutcome::Proceed
+    );
+    let expected = juno
+        .proofs
+        .take_expected("s1", 1)
+        .await
+        .unwrap_or_else(|| panic!("the approved submit is expected"));
+    assert_eq!(expected.approved_by, "Your approval");
+    assert_eq!(expected.site.as_deref(), Some("careers.practice.test"));
+
+    // 3. The page afterwards becomes the proof (the effect does this with the live page).
+    let proof = juno
+        .proofs
+        .record(
+            expected,
+            "https://careers.practice.test/jobs/42/thanks",
+            "Application received",
+            "Practice Co. careers\nThanks for applying, Leon. We received your application.\nBack to jobs",
+            Some((b"jpeg bytes", "jpg")),
+        )
+        .await;
+    assert_eq!(
+        proof.confirmation,
+        vec!["Thanks for applying, Leon. We received your application."]
+    );
+    let listed = agent(&juno, "s1", tools::PROOF_TOOL, json!({"action": "list"})).await;
+    assert_eq!(listed["proofs"][0]["confirmed"], true);
+
+    // 4. Agents can't start an undo the person didn't ask for.
+    let refused = tools::call(
+        &juno,
+        "s1",
+        "Claude",
+        tools::PROOF_TOOL,
+        &json!({"action": "take", "id": proof.id}),
+        None,
+    )
+    .await;
+    assert_eq!(refused.is_error, Some(true));
+
+    // 5. The person asks; the agent hears of it, takes it once, undoes it and reports.
+    juno.proofs
+        .ask_undo(&proof.id, Some("Applied to the wrong role".into()))
+        .await
+        .unwrap_or_else(|_| unreachable!());
+    let status = agent(
+        &juno,
+        "s2",
+        tools::STATUS_TOOL,
+        json!({"goal": "Tidy up", "step": "Checking"}),
+    )
+    .await;
+    assert_eq!(status["undoRequests"], 1);
+    let undos = agent(&juno, "s2", tools::PROOF_TOOL, json!({"action": "undos"})).await;
+    assert_eq!(undos["undos"][0]["undoNote"], "Applied to the wrong role");
+    agent(
+        &juno,
+        "s2",
+        tools::PROOF_TOOL,
+        json!({"action": "take", "id": proof.id}),
+    )
+    .await;
+    let other = tools::call(
+        &juno,
+        "s3",
+        "Helper",
+        tools::PROOF_TOOL,
+        &json!({"action": "take", "id": proof.id}),
+        None,
+    )
+    .await;
+    assert_eq!(other.is_error, Some(true));
+    agent(
+        &juno,
+        "s2",
+        tools::PROOF_TOOL,
+        json!({"action": "finish", "id": proof.id, "done": true,
+        "outcome": "Withdrew the application on the candidate page"}),
+    )
+    .await;
+    let finished = juno
+        .proofs
+        .get(&proof.id)
+        .await
+        .unwrap_or_else(|| unreachable!());
+    assert_eq!(
+        finished.undo_request.map(|request| request.state),
+        Some(UndoState::Done)
+    );
+    assert!(
+        juno.inbox
+            .items()
+            .await
+            .iter()
+            .any(|item| item.kind == ItemKind::Update
+                && item.headline == "Undone on Practice"
+                && item.detail.as_deref()
+                    == Some("Withdrew the application on the candidate page"))
+    );
+}

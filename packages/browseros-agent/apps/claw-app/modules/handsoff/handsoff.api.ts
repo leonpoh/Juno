@@ -30,6 +30,7 @@ import type {
   NewCalendarEvent,
   NewCard,
   Pipeline,
+  Proof,
   Rule,
   RuleKind,
   SettingChange,
@@ -205,6 +206,41 @@ export function useWatchChange() {
         method: 'POST',
         body: JSON.stringify({ active }),
       }),
+  )
+}
+
+/** Proof of every irreversible step, newest first. */
+export function useProofs() {
+  return useQuery({
+    queryKey: [...KEY, 'proofs'],
+    queryFn: () => call<{ proofs: Proof[] }>('/proofs'),
+    refetchInterval: 15_000,
+  })
+}
+
+/** A proof's screenshot as an object URL. Fetched, since Juno's API answers only Juno's pages. */
+export function useProofScreenshot(proof: Proof) {
+  return useQuery({
+    queryKey: [...KEY, 'proof-screenshot', proof.id],
+    enabled: Boolean(proof.screenshot),
+    staleTime: Number.POSITIVE_INFINITY,
+    queryFn: async () => {
+      const base = await resolveApiBaseUrl()
+      const response = await fetch(
+        `${base}/api/v1/handsoff/proofs/${encodeURIComponent(proof.id)}/screenshot`,
+      )
+      if (!response.ok) return null
+      return URL.createObjectURL(await response.blob())
+    },
+  })
+}
+
+export function useAskUndo() {
+  return useHandsoffMutation(({ id, note }: { id: string; note?: string }) =>
+    call(`/proofs/${encodeURIComponent(id)}/undo`, {
+      method: 'POST',
+      body: JSON.stringify({ note }),
+    }),
   )
 }
 

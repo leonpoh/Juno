@@ -29,6 +29,7 @@ pub use super::mail_tool::{CODE_TOOL, MAIL_TOOL};
 pub use super::memory_tool::{MEMORY_TOOL, RESUME_TOOL};
 pub use super::page_tools_tool::{PAGE_TOOLS_TOOL, USE_TOOL_TOOL};
 pub use super::pay_tool::PAY_TOOL;
+pub use super::proof_tool::PROOF_TOOL;
 pub use super::settings_tool::SETTINGS_TOOL;
 pub use super::watch_tool::WATCH_TOOL;
 
@@ -166,6 +167,7 @@ pub fn tools() -> Vec<Tool> {
     .chain(std::iter::once(super::watch_tool::definition()))
     .chain(super::memory_tool::definitions())
     .chain(std::iter::once(super::calendar_tool::definition()))
+    .chain(std::iter::once(super::proof_tool::definition()))
     .collect()
 }
 
@@ -191,6 +193,7 @@ pub fn is_tool(name: &str) -> bool {
             | MEMORY_TOOL
             | RESUME_TOOL
             | CALENDAR_TOOL
+            | PROOF_TOOL
     )
 }
 
@@ -259,6 +262,7 @@ pub async fn call(
         }
         WATCH_TOOL => super::watch_tool::call(handsoff, session, agent, args).await,
         CALENDAR_TOOL => super::calendar_tool::call(handsoff, session, agent, args).await,
+        PROOF_TOOL => super::proof_tool::call(handsoff, session, agent, args).await,
         SETTINGS_TOOL => super::settings_tool::call(handsoff, session, agent, args, browser).await,
         CODE_TOOL | MAIL_TOOL => {
             super::mail_tool::call(handsoff, session, agent, name, args, browser).await
@@ -336,11 +340,13 @@ async fn status(handsoff: &Handsoff, session: &str, agent: &str, args: &Value) -
         (_, state) => state,
     };
     let watch_hits = handsoff.watches.waiting_hits(agent).await;
+    let undo_requests = handsoff.proofs.asked().await.len();
     text(
         json!({
             "errand": errand.id,
             "state": state,
             "watchHits": watch_hits,
+            "undoRequests": undo_requests,
             "tokens": tokens.as_ref().map(|standing| json!({
                 "usedToday": standing.used_today,
                 "allowanceToday": standing.allowance,

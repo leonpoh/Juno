@@ -121,6 +121,15 @@ pub fn router(state: AppState) -> Router<AppState> {
             "/api/v1/handsoff/calendar/{id}",
             delete(handsoff::calendar_remove),
         )
+        .route("/api/v1/handsoff/proofs", get(handsoff::proofs))
+        .route(
+            "/api/v1/handsoff/proofs/{id}/screenshot",
+            get(handsoff::proof_screenshot),
+        )
+        .route(
+            "/api/v1/handsoff/proofs/{id}/undo",
+            post(handsoff::proof_undo),
+        )
         .route(
             "/api/v1/handsoff/calendar/{id}/ics",
             get(handsoff::calendar_ics),
