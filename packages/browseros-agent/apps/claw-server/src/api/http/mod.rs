@@ -101,6 +101,8 @@ pub fn router(state: AppState) -> Router<AppState> {
             post(handsoff::agent_change),
         )
         .route("/api/v1/handsoff/accounts", get(handsoff::accounts))
+        .route("/api/v1/handsoff/files", get(handsoff::files))
+        .route("/api/v1/handsoff/files/{id}", get(handsoff::file_content))
         .route("/api/v1/handsoff/jobs", get(handsoff::jobs))
         .route("/api/v1/handsoff/wallet", get(handsoff::wallet))
         .route(

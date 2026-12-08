@@ -328,6 +328,11 @@ const EFFECTS: &[NamedToolEffect] = &[
         run: effects::handsoff_untrusted::apply,
     },
     NamedToolEffect {
+        // Juno: downloads go on the person's file shelf, with an Update.
+        name: "handsoff-files",
+        run: effects::handsoff_files::apply,
+    },
+    NamedToolEffect {
         name: "helper-discovery",
         run: helper_runtime::discovery,
     },
@@ -2521,6 +2526,7 @@ mod tests {
                 "handsoff-codes",
                 "handsoff-checks",
                 "handsoff-untrusted",
+                "handsoff-files",
                 "helper-discovery",
             ]
         );

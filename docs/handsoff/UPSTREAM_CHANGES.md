@@ -30,3 +30,6 @@ New files of our own (`handsoff_*`, `handsoff-*`) don't need listing.
 | 2026-12-08 | `apps/claw-server/src/api/mcp/dispatch.rs`, `api/mcp/effects/mod.rs` | Adds the `handsoff-untrusted` effect after `handsoff-checks`, and lists it in the pipeline test | Protection from page instructions |
 | 2026-12-08 | `apps/claw-server/src/api/mcp/dispatch.rs`, `api/mcp/effects/mod.rs` | Adds the `handsoff-codes` effect before `handsoff-checks`, and lists it in the pipeline test | Codes never reach the model |
 | 2026-12-08 | `apps/claw-server/tests/routes.rs`, `tests/fixtures/free_path/*.txt` | Expect `juno_code` and `juno_mail` in the tool list | Email and codes |
+| 2026-12-08 | `apps/claw-server/src/api/mcp/dispatch.rs`, `api/mcp/effects/mod.rs` | Adds the `handsoff-files` effect (downloads to the shelf) after `handsoff-untrusted`, and lists it in the pipeline test | Files |
+| 2026-12-08 | `apps/claw-server/src/api/http/mod.rs` | `/api/v1/handsoff/files` and `/api/v1/handsoff/files/{id}` routes | Files |
+| 2026-12-08 | `apps/claw-server/tests/routes.rs`, `tests/fixtures/free_path/*.txt` | Expect `juno_files` in the tool list | Files |

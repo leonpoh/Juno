@@ -738,3 +738,74 @@ async fn w19_a_code_reply_and_email_go_through_juno_never_the_model() {
             .any(|record| record.event == AuditEvent::MailSent)
     );
 }
+
+#[tokio::test]
+async fn w20_a_tailored_cover_letter_is_previewed_before_upload_and_nothing_else_leaves() {
+    use super::files::ProfileCv;
+    let (dir, juno) = juno();
+
+    // 1. The agent writes a cover letter for the job: a PDF on the shelf, and an Update.
+    let written = agent(
+        &juno,
+        "s1",
+        tools::FILES_TOOL,
+        json!({"action": "write", "kind": "cover_letter", "title": "Leon Poh - Cover letter (Acme)",
+               "text": "Dear Acme hiring team,\n\nI'd like to apply for the Product Manager, Payments role."}),
+    )
+    .await;
+    let path = written["path"].as_str().unwrap_or_default().to_string();
+    assert!(path.ends_with("Leon Poh - Cover letter (Acme).pdf"));
+    assert!(std::fs::read(&path).is_ok_and(|bytes| bytes.starts_with(b"%PDF")));
+    let items = juno.inbox.items().await;
+    assert!(
+        items.iter().any(|item| item.kind == ItemKind::Update
+            && item.headline == "Your agent wrote a cover letter")
+    );
+    assert_eq!(juno.inbox.needs_you_count().await, 0);
+
+    // 2. Uploading it is held, and the card shows the file and how it starts.
+    let previews = juno
+        .files
+        .check_upload(std::slice::from_ref(&path), &[])
+        .await
+        .unwrap_or_else(|reason| panic!("{reason}"));
+    assert_eq!(previews[0].kind, "Cover letter");
+    let mut upload = click("s1", FORM, "Upload cover letter");
+    upload.input.tool = "upload".into();
+    upload.input.act_kind = None;
+    upload.call_key = format!("upload:{path}");
+    upload.card_values = vec![
+        super::allow::LabelledValue {
+            label: "File".into(),
+            value: previews[0].name.clone(),
+        },
+        super::allow::LabelledValue {
+            label: "Starts with".into(),
+            value: previews[0].preview.clone(),
+        },
+    ];
+    let GateOutcome::Hold { item_id, .. } = gate(&juno, upload).await else {
+        panic!("an upload is held for the person");
+    };
+    let card = juno
+        .inbox
+        .get(&item_id)
+        .await
+        .unwrap_or_else(|| panic!("card"));
+    assert!(card.headline.starts_with("Share a file"));
+    assert!(
+        card.values.iter().any(|value| value.label == "Starts with"
+            && value.value.starts_with("Dear Acme hiring team"))
+    );
+
+    // 3. Any other file on the computer is refused outright, before any card.
+    let secret = dir.path().join("tax-return-2025.pdf");
+    std::fs::write(&secret, b"%PDF private").unwrap_or_else(|_| unreachable!());
+    let cvs: [ProfileCv; 0] = [];
+    assert!(
+        juno.files
+            .check_upload(&[secret.to_string_lossy().into_owned()], &cvs)
+            .await
+            .is_err_and(|reason| reason.contains("tax-return-2025.pdf"))
+    );
+}

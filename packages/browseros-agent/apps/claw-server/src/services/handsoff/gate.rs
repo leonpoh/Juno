@@ -68,6 +68,8 @@ pub struct GateRequest {
     pub target_node: Option<i64>,
     /// Canonical form of the call, hashed into the fingerprint.
     pub call_key: String,
+    /// Extra lines for the approval card, such as the file an upload sends.
+    pub card_values: Vec<LabelledValue>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -301,6 +303,7 @@ pub async fn evaluate(handsoff: &Handsoff, request: GateRequest, wait: Duration)
             if let (Some(page), Some(url)) = (request.page, request.url.as_deref()) {
                 values.extend(handsoff.fills_for(page, url).await);
             }
+            values.extend(request.card_values.iter().cloned());
             if let Some(target) = &request.target_url {
                 values.push(LabelledValue {
                     label: "Address".into(),

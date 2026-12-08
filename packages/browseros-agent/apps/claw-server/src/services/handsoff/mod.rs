@@ -24,6 +24,8 @@
 //!  browser results ─► mail::mask: one-time codes are cut out and held in memory; juno_code fill
 //!                     types one only on a site its email named. juno_mail draft ─► Approve card;
 //!                     approval lets the mail site's Send through once, for exactly that text.
+//!  juno_files / download / upload ─► files::Files (files.json + files/): agents upload only the
+//!                     person's CVs and documents written for them; the card previews the file.
 //!  inbox items carry the exact control (ItemTarget) ─► spotlight ("Show me" in the live tab).
 //! ```
 //!
@@ -42,6 +44,8 @@ pub mod audit;
 #[allow(clippy::too_many_arguments)]
 pub mod checks;
 pub mod classify;
+pub mod files;
+mod files_tool;
 pub mod gate;
 pub mod jobs;
 pub mod jobs_tool;
@@ -98,6 +102,7 @@ pub struct Handsoff {
     pub agents: Agents,
     pub untrusted: Untrusted,
     pub mail: mail::Mail,
+    pub files: files::Files,
     fills: Mutex<HashMap<u32, PageFills>>,
 }
 
@@ -122,6 +127,7 @@ impl Handsoff {
             agents: Agents::open(store.clone()),
             untrusted: Untrusted::default(),
             mail: mail::Mail::default(),
+            files: files::Files::open(store.clone()),
             store,
             fills: Mutex::new(HashMap::new()),
         }

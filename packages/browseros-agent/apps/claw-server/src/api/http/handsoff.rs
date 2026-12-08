@@ -389,6 +389,40 @@ pub(super) async fn accounts(State(state): State<AppState>) -> Json<Value> {
     Json(serde_json::to_value(state.handsoff.accounts.registry().await).unwrap_or(Value::Null))
 }
 
+/// GET /api/v1/handsoff/files: the person's file shelf (written documents and downloads).
+pub(super) async fn files(State(state): State<AppState>) -> Json<Value> {
+    Json(json!({"files": state.handsoff.files.list().await}))
+}
+
+/// GET /api/v1/handsoff/files/{id}: the file itself, so the person can open a document an agent
+/// wrote before approving its upload. Serves only shelf files, never an arbitrary path.
+pub(super) async fn file_content(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    let Some(file) = state.handsoff.files.get(&id).await else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let Ok(bytes) = tokio::fs::read(&file.path).await else {
+        return StatusCode::GONE.into_response();
+    };
+    let kind = if file.name.to_ascii_lowercase().ends_with(".pdf") {
+        "application/pdf"
+    } else {
+        "application/octet-stream"
+    };
+    let disposition = format!("inline; filename=\"{}\"", file.name.replace('"', ""));
+    (
+        [
+            (axum::http::header::CONTENT_TYPE, kind.to_string()),
+            (axum::http::header::CONTENT_DISPOSITION, disposition),
+        ],
+        bytes,
+    )
+        .into_response()
+}
+
 /// PUT /api/v1/handsoff/accounts/settings: sign-up caps, the alias provider, per-site limits.
 pub(super) async fn put_account_settings(
     State(state): State<AppState>,

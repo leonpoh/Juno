@@ -11,7 +11,9 @@ use crate::{
     },
     services::handsoff::{
         Handsoff,
+        allow::LabelledValue,
         classify::{ActionInput, PageControl},
+        files::{ProfileCv, format_bytes},
         gate::{GATE_WAIT, GATED_TOOLS, GateOutcome, GateRequest, evaluate},
     },
 };
@@ -124,6 +126,71 @@ async fn wallet(call: &ToolCall, args: &Value, page: Option<u32>) -> Result<(), 
         .await
 }
 
+/// Checks an `upload` call's files against the person's shelf (see `services::handsoff::files`)
+/// and returns the lines its approval card shows.
+pub(crate) async fn upload_preview(
+    call: &ToolCall,
+    args: &Value,
+) -> Result<Vec<LabelledValue>, String> {
+    let mut paths: Vec<String> = args
+        .get("files")
+        .and_then(Value::as_array)
+        .map(|files| {
+            files
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    if let Some(file) = str_arg(args, "file") {
+        paths.push(file.to_string());
+    }
+    if paths.is_empty() {
+        return Ok(Vec::new());
+    }
+    let handsoff = &call.state.handsoff;
+    let cvs: Vec<ProfileCv> = handsoff
+        .profile
+        .vault()
+        .await
+        .profile
+        .cvs
+        .into_iter()
+        .map(|cv| ProfileCv {
+            name: cv.name,
+            path: cv.path,
+            text: cv.text,
+        })
+        .collect();
+    let previews = handsoff.files.check_upload(&paths, &cvs).await?;
+    let mut values = Vec::new();
+    for preview in previews {
+        values.push(LabelledValue {
+            label: "File".into(),
+            value: format!(
+                "{} ({}, {})",
+                preview.name,
+                preview.kind,
+                format_bytes(preview.bytes)
+            ),
+        });
+        if let Some(site) = preview.from_site {
+            values.push(LabelledValue {
+                label: "Downloaded from".into(),
+                value: site,
+            });
+        }
+        if !preview.preview.is_empty() {
+            values.push(LabelledValue {
+                label: "Starts with".into(),
+                value: format!("\"{}\"", preview.preview),
+            });
+        }
+    }
+    Ok(values)
+}
+
 /// The dispatch guard. Builds a [`GateRequest`] from an MCP tool call and maps the outcome to the
 /// agent's result: a refusal is an error, a hold is a normal result carrying the request id.
 pub fn guard(call: &ToolCall) -> BoxFuture<'_, Option<ToolResult>> {
@@ -199,6 +266,15 @@ pub fn guard(call: &ToolCall) -> BoxFuture<'_, Option<ToolResult>> {
                 note_fills(handsoff, browser, page, url, &fields).await;
             }
         }
+        // Uploads: only the person's files in Juno, and the card shows which file and how it
+        // starts. Clearing a file chooser (files: []) sends nothing.
+        let mut card_values = Vec::new();
+        if tool == "upload" {
+            match upload_preview(call, args).await {
+                Ok(values) => card_values = values,
+                Err(reason) => return Some(ToolResult::error(reason)),
+            }
+        }
         let identity = call.identity.as_ref();
         let request = GateRequest {
             session: call.session_id.to_string(),
@@ -211,6 +287,7 @@ pub fn guard(call: &ToolCall) -> BoxFuture<'_, Option<ToolResult>> {
             tab_id: info.map(|info| info.tab_id.0),
             target_node,
             call_key: format!("{tool}:{args}"),
+            card_values,
         };
         match evaluate(handsoff, request, GATE_WAIT).await {
             GateOutcome::Proceed => None,
@@ -314,6 +391,18 @@ pub async fn gate_primitive(
     {
         input.page_controls = page_controls(browser, page).await;
     }
+    // A script's upload (the tool, or raw CDP) meets the same file check as the upload tool.
+    let mut card_values = Vec::new();
+    let upload_args = if method == "tool:upload" {
+        tool_args.cloned()
+    } else if method.starts_with("cdp:DOM.setFileInputFiles") {
+        args.iter().find(|arg| arg.get("files").is_some()).cloned()
+    } else {
+        None
+    };
+    if let Some(upload_args) = upload_args {
+        card_values = upload_preview(call, &upload_args).await?;
+    }
     let identity = call.identity.as_ref();
     let request = GateRequest {
         session: call.session_id.to_string(),
@@ -326,6 +415,7 @@ pub async fn gate_primitive(
         tab_id: info.as_ref().map(|info| info.tab_id.0),
         target_node,
         call_key: format!("{method}:{}", Value::Array(args.to_vec())),
+        card_values,
     };
     match evaluate(handsoff, request, Duration::ZERO).await {
         GateOutcome::Proceed => Ok(()),

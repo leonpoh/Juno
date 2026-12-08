@@ -22,6 +22,7 @@ pub const CLAIM_TOOL: &str = "juno_claim";
 pub const DONE_TOOL: &str = "juno_done";
 pub const PROFILE_TOOL: &str = "juno_profile";
 pub use super::accounts_tool::ACCOUNTS_TOOL;
+pub use super::files_tool::FILES_TOOL;
 pub use super::jobs_tool::JOBS_TOOL;
 pub use super::mail_tool::{CODE_TOOL, MAIL_TOOL};
 pub use super::page_tools_tool::{PAGE_TOOLS_TOOL, USE_TOOL_TOOL};
@@ -156,6 +157,7 @@ pub fn tools() -> Vec<Tool> {
     .into_iter()
     .chain(super::page_tools_tool::definitions())
     .chain(super::mail_tool::definitions())
+    .chain(std::iter::once(super::files_tool::definition()))
     .collect()
 }
 
@@ -175,6 +177,7 @@ pub fn is_tool(name: &str) -> bool {
             | USE_TOOL_TOOL
             | CODE_TOOL
             | MAIL_TOOL
+            | FILES_TOOL
     )
 }
 
@@ -237,6 +240,7 @@ pub async fn call(
         PAGE_TOOLS_TOOL | USE_TOOL_TOOL => {
             super::page_tools_tool::call(handsoff, session, agent, name, args, browser).await
         }
+        FILES_TOOL => super::files_tool::call(handsoff, session, agent, args).await,
         CODE_TOOL | MAIL_TOOL => {
             super::mail_tool::call(handsoff, session, agent, name, args, browser).await
         }
