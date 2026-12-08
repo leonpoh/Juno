@@ -27,3 +27,4 @@ New files of our own (`handsoff_*`, `handsoff-*`) don't need listing.
 | 2026-12-08 | `apps/claw-app/entrypoints/newtab/App.tsx` | Juno routes: Home, Inbox (old `/allow` redirects), errand page, Agents, Spending | App redesign |
 | 2026-12-08 | `apps/claw-app/components/layout/AppSidebar.tsx`, `app-sidebar.data.ts`, `app-sidebar.data.test.ts` | Juno brand and icon; Home, Inbox, Activity plus a Manage group; the Inbox badge counts Juno's items | App redesign; BrowserOS's name and logo aren't used for our product |
 | 2026-12-08 | `apps/claw-app/modules/takeover/takeover-bridge.ts` | Falls back to Juno's Do item for the tab (`handsoff-takeover.ts`), and routes its Hand back to Juno | Hand back on Juno's checks and sign-ins |
+| 2026-12-08 | `apps/claw-server/src/api/mcp/dispatch.rs`, `api/mcp/effects/mod.rs` | Adds the `handsoff-untrusted` effect after `handsoff-checks`, and lists it in the pipeline test | Protection from page instructions |

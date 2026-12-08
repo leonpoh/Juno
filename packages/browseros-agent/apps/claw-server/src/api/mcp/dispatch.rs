@@ -315,6 +315,12 @@ const EFFECTS: &[NamedToolEffect] = &[
         run: effects::handsoff_checks::apply,
     },
     NamedToolEffect {
+        // Juno: instruction-like page text is flagged to the agent and the person, and holds
+        // off-errand steps (never rewrites what the page said).
+        name: "handsoff-untrusted",
+        run: effects::handsoff_untrusted::apply,
+    },
+    NamedToolEffect {
         name: "helper-discovery",
         run: helper_runtime::discovery,
     },
@@ -2506,6 +2512,7 @@ mod tests {
                 "captcha-status",
                 "scope-notice",
                 "handsoff-checks",
+                "handsoff-untrusted",
                 "helper-discovery",
             ]
         );

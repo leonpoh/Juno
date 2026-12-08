@@ -147,6 +147,27 @@ pub async fn evaluate(handsoff: &Handsoff, request: GateRequest, wait: Duration)
             },
         )
         .await;
+    // After the session read text that tries to instruct it, steps the rules would let through
+    // but that could carry out the page's wish are asked about instead.
+    let current_site = request.url.as_deref().and_then(site_of);
+    handsoff
+        .untrusted
+        .saw(&request.session, current_site.as_deref())
+        .await;
+    let taint = match decision.effect {
+        Effect::Allow => {
+            handsoff
+                .untrusted
+                .holds(&request.session, kind, site.as_deref())
+                .await
+        }
+        _ => None,
+    };
+    let effect = if taint.is_some() {
+        Effect::Ask
+    } else {
+        decision.effect
+    };
     let action = describe(&request, kind, &site_label);
     let record = |event: AuditEvent, decided_by: &str, rule: Option<&Rule>, item: Option<&str>| {
         let mut record = AuditRecord::new(event, action.clone(), decided_by);
@@ -158,7 +179,7 @@ pub async fn evaluate(handsoff: &Handsoff, request: GateRequest, wait: Duration)
         record.item = item.map(str::to_string);
         record
     };
-    match decision.effect {
+    match effect {
         Effect::Allow => {
             if kind.irreversible() {
                 handsoff.audit.record(&record(
@@ -261,13 +282,36 @@ pub async fn evaluate(handsoff: &Handsoff, request: GateRequest, wait: Duration)
                     value: target.clone(),
                 });
             }
+            let (headline, detail) = match &taint {
+                Some(taint) => {
+                    values.insert(
+                        0,
+                        LabelledValue {
+                            label: "The page said".into(),
+                            value: format!("\"{}\"", taint.finding.quote),
+                        },
+                    );
+                    (
+                        format!("Check this step: {} on {site_label}?", ask_phrase(kind)),
+                        Some(format!(
+                            "Your agent read text on {} that {}. Pages can't give your agents instructions, so Juno is asking you before anything outside the errand happens.",
+                            taint.site.as_deref().unwrap_or("a page"),
+                            taint.finding.why
+                        )),
+                    )
+                }
+                None => (
+                    format!("{} on {site_label}?", ask_phrase(kind)),
+                    request.title.clone(),
+                ),
+            };
             let (item, created) = handsoff
                 .inbox
                 .open(OpenItem {
                     kind: Some(ItemKind::Approve),
                     fingerprint: fingerprint.clone(),
-                    headline: format!("{} on {site_label}?", ask_phrase(kind)),
-                    detail: request.title.clone(),
+                    headline,
+                    detail,
                     values,
                     cannot_undo: kind
                         .irreversible()
@@ -290,7 +334,12 @@ pub async fn evaluate(handsoff: &Handsoff, request: GateRequest, wait: Duration)
                             control.name
                         ),
                     }),
-                    remember_options: remember_options(kind),
+                    // A step held because of page text is approved once, never remembered.
+                    remember_options: if taint.is_some() {
+                        vec![Remember::Once]
+                    } else {
+                        remember_options(kind)
+                    },
                     // A payment approval is for now, not for tomorrow: prices and baskets change.
                     ttl_ms: (kind == ActionKind::Pay).then_some(PAY_APPROVAL_TTL_MS),
                 })

@@ -19,6 +19,8 @@
 //!              the gate lets the shop's pay button through once; payment_cards add/typed fill refused.
 //!  every call ─► Agents (agents.json, tokens.json): roster and sub-agent tree; a paused agent, or
 //!                one past today's token allowance, is refused by the gate until the person acts.
+//!  browser results ─► untrusted::scan: instruction-like page text is flagged to the agent, the
+//!                     person gets an Update, and off-errand steps are held for a while.
 //!  inbox items carry the exact control (ItemTarget) ─► spotlight ("Show me" in the live tab).
 //! ```
 //!
@@ -50,6 +52,7 @@ pub mod rules;
 pub mod spotlight;
 pub mod store;
 pub mod tools;
+pub mod untrusted;
 #[cfg(test)]
 mod workflows;
 
@@ -66,6 +69,7 @@ use rules::RuleStore;
 use std::{collections::HashMap, path::Path};
 use store::JsonStore;
 use tokio::sync::Mutex;
+use untrusted::Untrusted;
 
 /// Values an agent filled on a page, remembered so an approval card can show "the values that
 /// matter" when the same page is submitted. Keyed by page id; cleared when the page's URL changes.
@@ -87,6 +91,7 @@ pub struct Handsoff {
     pub jobs: Jobs,
     pub payments: Payments,
     pub agents: Agents,
+    pub untrusted: Untrusted,
     fills: Mutex<HashMap<u32, PageFills>>,
 }
 
@@ -109,6 +114,7 @@ impl Handsoff {
             jobs: Jobs::open(store.clone()),
             payments: Payments::open(store.clone()),
             agents: Agents::open(store.clone()),
+            untrusted: Untrusted::default(),
             store,
             fills: Mutex::new(HashMap::new()),
         }
@@ -141,6 +147,60 @@ impl Handsoff {
             self.inbox.consume(&item.id).await;
         }
         Some(item)
+    }
+
+    /// A browser result contained instruction-like text: mark the session so off-errand steps
+    /// are held, record it, and tell the person once per passage (an Update; nothing to do).
+    pub async fn note_untrusted(
+        &self,
+        session: &str,
+        agent: &str,
+        url: Option<&str>,
+        findings: &[untrusted::Finding],
+    ) {
+        let Some(finding) = findings.first() else {
+            return;
+        };
+        let site = url.and_then(store::site_of);
+        let new = self
+            .untrusted
+            .taint(
+                session,
+                site.clone(),
+                url.map(str::to_string),
+                finding.clone(),
+            )
+            .await;
+        if !new {
+            return;
+        }
+        let where_ = site.clone().unwrap_or_else(|| "A page".into());
+        let mut record = audit::AuditRecord::new(
+            audit::AuditEvent::PageInstructions,
+            format!("{where_}: \"{}\" ({})", finding.quote, finding.why),
+            "browser",
+        );
+        record.site = site.clone();
+        record.agent = Some(agent.to_string());
+        record.session = Some(session.to_string());
+        self.audit.record(&record);
+        let errand = self.errand_for_session(session).await;
+        self.inbox
+            .post_update(
+                format!("instructions:{session}:{}", finding.quote),
+                format!(
+                    "{} tried to give your agent instructions",
+                    site.as_deref().map_or_else(|| "A page".to_string(), checks::site_name)
+                ),
+                Some(format!(
+                    "\"{}\" It {}. Your agent was told it's untrusted page text, and anything it does next outside the errand will wait for your OK.",
+                    finding.quote, finding.why
+                )),
+                site,
+                errand,
+                agent,
+            )
+            .await;
     }
 
     /// Saves an answer the person gave in the Allow inbox, so the question is never asked again.

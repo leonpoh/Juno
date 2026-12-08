@@ -33,6 +33,8 @@ pub enum AuditEvent {
     AccountChanged,
     /// A payment was made, or not completed.
     PaymentChanged,
+    /// A page, email or file contained text trying to instruct the agent.
+    PageInstructions,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
