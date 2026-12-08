@@ -600,6 +600,8 @@ async fn mcp_initialize_list_guard_audit_and_delete() -> anyhow::Result<()> {
         "juno_files",
         "juno_settings",
         "juno_watch",
+        "juno_memory",
+        "juno_resume",
     ];
     assert_eq!(listed, expected);
 

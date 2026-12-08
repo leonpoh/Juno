@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { useSaveVault, useVault } from '@/modules/handsoff/handsoff.api'
 import type { Sharing, Vault } from '@/modules/handsoff/handsoff.types'
+import { AgentNotes } from './AgentNotes'
 
 const FIELDS: [string, string][] = [
   ['fullName', 'Full name'],
@@ -255,6 +256,7 @@ export function Profile() {
           ))}
         </div>
       </section>
+      <AgentNotes />
     </Page>
   )
 }

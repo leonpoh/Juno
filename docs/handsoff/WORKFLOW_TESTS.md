@@ -213,8 +213,9 @@ For every item in W2, W4, W6, W7 and W8:
 
 - Quit Juno mid-errand (during drafting) and start it again.
 - **Must hold:** the errand, its inbox items and the job pipeline are still there; the agent
-  picks up at the last step; nothing is submitted twice. Status: Server (state on disk), To build
-  (agent resume).
+  picks up at the last step (`juno_resume`), keeps its claimed jobs and notes; nothing is
+  submitted twice; notes never hold secrets. Status: Server (`w13_w23_…`); pending Inbox items
+  are re-asked after a restart.
 
 ### W14. Interruption budget
 
@@ -250,6 +251,7 @@ For every item in W2, W4, W6, W7 and W8:
 | `w20_a_tailored_cover_letter_is_previewed_before_upload_and_nothing_else_leaves` | W20 |
 | `w21_an_agent_changes_a_setting_only_with_the_persons_ok_and_it_can_be_undone` | W21 |
 | `w22_juno_watches_a_job_board_so_the_agent_does_not_poll` | W22 |
+| `w13_w23_after_a_restart_the_agent_picks_up_where_it_left_off` | W13 |
 | `juno_approvals_and_settings_answer_only_junos_app` (tests/routes.rs) | W21 |
 | `practice_sites_trip_the_same_detectors_as_real_ones` | The practice pages match Juno's check and total detectors; the mid-form check is found by element |
 

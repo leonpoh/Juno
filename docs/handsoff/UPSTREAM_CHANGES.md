@@ -38,3 +38,5 @@ New files of our own (`handsoff_*`, `handsoff-*`) don't need listing.
 | 2026-12-08 | `apps/claw-server/src/runtime.rs` | A `juno watches` background task, ticking every minute | Watching |
 | 2026-12-08 | `apps/claw-server/src/api/http/mod.rs` | `handsoff_watch` module; `/api/v1/handsoff/watches` and `/watches/{id}` routes | Watching |
 | 2026-12-08 | `apps/claw-server/tests/routes.rs`, `tests/fixtures/free_path/*.txt` | Expect `juno_watch` | Watching |
+| 2026-12-08 | `apps/claw-server/src/api/http/mod.rs` | `/api/v1/handsoff/memory` and `/memory/{id}` routes | Memory |
+| 2026-12-08 | `apps/claw-server/tests/routes.rs`, `tests/fixtures/free_path/*.txt` | Expect `juno_memory` and `juno_resume` | Memory and resume |

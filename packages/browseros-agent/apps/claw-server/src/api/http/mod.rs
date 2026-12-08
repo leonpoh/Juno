@@ -13,7 +13,7 @@ use axum::{
     http::{HeaderValue, Method, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::{get, post, put},
+    routing::{delete, get, post, put},
 };
 use std::time::Instant;
 use tracing::{Instrument, info, info_span};
@@ -106,6 +106,11 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route(
             "/api/v1/handsoff/settings/changes",
             get(handsoff::setting_changes),
+        )
+        .route("/api/v1/handsoff/memory", get(handsoff::memory))
+        .route(
+            "/api/v1/handsoff/memory/{id}",
+            delete(handsoff::memory_forget),
         )
         .route("/api/v1/handsoff/watches", get(handsoff::watches))
         .route(

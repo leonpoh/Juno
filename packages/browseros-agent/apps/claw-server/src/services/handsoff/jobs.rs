@@ -551,6 +551,33 @@ impl Jobs {
             .map(|job| job.key.clone())
     }
 
+    /// Moves an agent's jobs from its old sessions to a new one, after it resumes an errand.
+    pub async fn move_sessions(&self, old: &[String], session: &str) {
+        let mut state = self.state.lock().await;
+        let mut moved = false;
+        for job in state.jobs.values_mut() {
+            if old.contains(&job.session) {
+                job.session = session.to_string();
+                moved = true;
+            }
+        }
+        if moved {
+            self.save(&state);
+        }
+    }
+
+    /// Jobs in one errand, for an agent picking it back up.
+    pub async fn in_errand(&self, errand: &str) -> Vec<Job> {
+        self.state
+            .lock()
+            .await
+            .jobs
+            .values()
+            .filter(|job| job.errand.as_deref() == Some(errand))
+            .cloned()
+            .collect()
+    }
+
     /// The job an Allow item belongs to, so deciding the item moves the job.
     pub async fn by_item(&self, item: &str) -> Vec<String> {
         self.state

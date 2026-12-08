@@ -979,3 +979,89 @@ async fn w22_juno_watches_a_job_board_so_the_agent_does_not_poll() {
     juno.watches.set_active(&id, false, None).await;
     assert!(juno.watches.due(later + 120 * 60_000, 3).await.is_empty());
 }
+
+#[tokio::test]
+async fn w13_w23_after_a_restart_the_agent_picks_up_where_it_left_off() {
+    let dir = tempfile::tempdir().unwrap_or_else(|_| unreachable!());
+    let open = || Handsoff::with_store(JsonStore::at(dir.path().to_path_buf()));
+
+    // Before: an errand under way, one job claimed, a note kept.
+    {
+        let juno = open();
+        agent(&juno, "s1", tools::STATUS_TOOL, json!({"errandGoal": "Apply to 3 product roles", "goal": "Apply", "step": "Drafting the Acme answers", "done": 1, "total": 3})).await;
+        agent(
+            &juno,
+            "s1",
+            tools::STATUS_TOOL,
+            json!({"goal": "Apply", "step": "Acme form, page 2 of 4", "done": 1, "total": 3}),
+        )
+        .await;
+        let claimed = agent(
+            &juno,
+            "s1",
+            tools::CLAIM_TOOL,
+            json!({"key": "Acme - Product Manager", "label": "Acme PM"}),
+        )
+        .await;
+        assert_eq!(claimed["claimed"], true);
+        let noted = agent(&juno, "s1", tools::MEMORY_TOOL, json!({"action": "remember", "text": "Acme asks for a cover letter on page 3", "errand": true})).await;
+        assert!(noted["id"].is_string());
+        // Secrets are refused as notes.
+        let secret = tools::call(
+            &juno,
+            "s1",
+            "Claude",
+            tools::MEMORY_TOOL,
+            &json!({"action": "remember", "text": "Acme password is hunter2"}),
+            None,
+        )
+        .await;
+        assert_eq!(secret.is_error, Some(true));
+    }
+
+    // After a restart, the agent comes back in a new session.
+    let juno = open();
+    let listed = agent(&juno, "s2", tools::RESUME_TOOL, json!({"action": "list"})).await;
+    let errand = &listed["errands"][0];
+    assert_eq!(errand["lastStep"], "Acme form, page 2 of 4");
+    assert_eq!(errand["progress"]["done"], 1);
+    assert_eq!(errand["claimed"][0], "Acme PM");
+    assert_eq!(errand["notes"][0], "Acme asks for a cover letter on page 3");
+    let id = errand["errand"].as_str().unwrap_or_default().to_string();
+
+    // Its own claim isn't its own until it picks the errand up...
+    let early = agent(
+        &juno,
+        "s2",
+        tools::CLAIM_TOOL,
+        json!({"key": "Acme - Product Manager"}),
+    )
+    .await;
+    assert_eq!(early["claimed"], false);
+    // ...and is after.
+    let picked = agent(
+        &juno,
+        "s2",
+        tools::RESUME_TOOL,
+        json!({"action": "continue", "errand": id}),
+    )
+    .await;
+    assert_eq!(picked["errand"], id.as_str());
+    let claim = agent(
+        &juno,
+        "s2",
+        tools::CLAIM_TOOL,
+        json!({"key": "Acme - Product Manager"}),
+    )
+    .await;
+    assert_eq!(claim["claimed"], true);
+    assert_eq!(
+        juno.errand_for_session("s2").await.as_deref(),
+        Some(id.as_str())
+    );
+    // Nothing left under the old session, and nothing else to pick up.
+    assert!(juno.errand_for_session("s1").await.is_none());
+    let errands = juno.mission.unfinished_for("Claude").await;
+    assert_eq!(errands.len(), 1);
+    assert_eq!(errands[0].agents.len(), 1);
+}

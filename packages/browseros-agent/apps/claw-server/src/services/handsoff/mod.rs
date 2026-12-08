@@ -31,6 +31,9 @@
 //!                     on Juno's, extension and browser-internal pages (settings::protected_page).
 //!  juno_watch ─► watch::Watches (watches.json): Juno checks pages and clocks in a background tab
 //!                     (api/handsoff_watch_runner.rs), no model involved; only news becomes a hit.
+//!  juno_memory ─► memory::Memory (memory.json): agents' notes per site/errand, no secrets, shown
+//!                     to the person. juno_resume ─► Mission::resume moves an unfinished errand, its
+//!                     claims and jobs to the agent's new session after a restart.
 //!  inbox items carry the exact control (ItemTarget) ─► spotlight ("Show me" in the live tab).
 //! ```
 //!
@@ -56,6 +59,8 @@ pub mod jobs;
 pub mod jobs_tool;
 pub mod mail;
 mod mail_tool;
+pub mod memory;
+mod memory_tool;
 pub mod mission;
 pub mod page_tools;
 mod page_tools_tool;
@@ -114,6 +119,7 @@ pub struct Handsoff {
     pub files: files::Files,
     pub settings: settings::Settings,
     pub watches: watch::Watches,
+    pub memory: memory::Memory,
     fills: Mutex<HashMap<u32, PageFills>>,
 }
 
@@ -141,6 +147,7 @@ impl Handsoff {
             files: files::Files::open(store.clone()),
             settings: settings::Settings::open(store.clone()),
             watches: watch::Watches::open(store.clone()),
+            memory: memory::Memory::open(store.clone()),
             store,
             fills: Mutex::new(HashMap::new()),
         }

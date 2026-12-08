@@ -431,6 +431,77 @@ impl Mission {
     pub async fn claims(&self) -> Vec<Claim> {
         self.ledger.lock().await.values().cloned().collect()
     }
+
+    /// Errands an agent left unfinished: not done and not stopped, with the agent (or one of its
+    /// sub-agents) on them. Newest first.
+    pub async fn unfinished_for(&self, agent: &str) -> Vec<Errand> {
+        let lower = agent.to_lowercase();
+        let mut errands: Vec<Errand> = self
+            .state
+            .lock()
+            .await
+            .errands
+            .values()
+            .filter(|errand| errand.done_summary.is_none() && errand.stopped_reason.is_none())
+            .filter(|errand| {
+                errand.agents.iter().any(|status| {
+                    let name = status.agent.to_lowercase();
+                    name == lower || name.starts_with(&format!("{lower}/"))
+                })
+            })
+            .cloned()
+            .collect();
+        errands.sort_by_key(|errand| std::cmp::Reverse(errand.updated_ms));
+        errands
+    }
+
+    /// Picks an errand back up in a new agent session (after a restart, or a new conversation):
+    /// the agent's place on the errand and its claimed jobs move to `session`, so it keeps its
+    /// own claims instead of being told another session holds them. Returns the old sessions.
+    pub async fn resume(&self, errand_id: &str, agent: &str, session: &str) -> Option<Vec<String>> {
+        let lower = agent.to_lowercase();
+        let old: Vec<String>;
+        {
+            let mut state = self.state.lock().await;
+            let errand = state.errands.get_mut(errand_id)?;
+            if errand.done_summary.is_some() || errand.stopped_reason.is_some() {
+                return None;
+            }
+            let mut mine: Vec<AgentStatus> = Vec::new();
+            errand.agents.retain(|status| {
+                if status.agent.to_lowercase() == lower && status.session != session {
+                    mine.push(status.clone());
+                    false
+                } else {
+                    true
+                }
+            });
+            // Keep the latest place as this session's, with its timeline.
+            mine.sort_by_key(|status| status.updated_ms);
+            old = mine.iter().map(|status| status.session.clone()).collect();
+            if let Some(mut latest) = mine.pop()
+                && !errand.agents.iter().any(|status| status.session == session)
+            {
+                latest.session = session.to_string();
+                latest.updated_ms = now_ms();
+                errand.agents.push(latest);
+            }
+            errand.updated_ms = now_ms();
+            self.save(&state);
+        }
+        let mut ledger = self.ledger.lock().await;
+        let mut moved = false;
+        for claim in ledger.values_mut() {
+            if old.contains(&claim.session) {
+                claim.session = session.to_string();
+                moved = true;
+            }
+        }
+        if moved && let Err(error) = self.store.save(LEDGER_FILE, &*ledger) {
+            tracing::warn!(%error, "could not save the ledger");
+        }
+        Some(old)
+    }
 }
 
 fn card(errand: &Errand, items: &[AllowItem], now: i64) -> ErrandCard {

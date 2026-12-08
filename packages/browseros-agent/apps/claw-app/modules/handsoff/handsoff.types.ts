@@ -452,3 +452,14 @@ export interface Watch {
   hits: number
   createdMs: number
 }
+
+/** A fact an agent kept for next time (never a secret). */
+export interface AgentNote {
+  id: string
+  agent: string
+  text: string
+  site?: string
+  errand?: string
+  createdMs: number
+  recalled: number
+}

@@ -19,6 +19,7 @@ import type {
   AccountSettings,
   AccountStatus,
   AgentAction,
+  AgentNote,
   AgentsData,
   AllowInbox,
   AuditRecord,
@@ -169,6 +170,20 @@ export function useSaveRule() {
 export function useRevokeRule() {
   return useHandsoffMutation((id: string) =>
     call(`/rules/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  )
+}
+
+/** What agents noted for next time; the person can delete any note. */
+export function useAgentNotes() {
+  return useQuery({
+    queryKey: [...KEY, 'memory'],
+    queryFn: () => call<{ notes: AgentNote[] }>('/memory'),
+  })
+}
+
+export function useForgetNote() {
+  return useHandsoffMutation((id: string) =>
+    call(`/memory/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   )
 }
 

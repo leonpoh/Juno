@@ -25,6 +25,7 @@ pub use super::accounts_tool::ACCOUNTS_TOOL;
 pub use super::files_tool::FILES_TOOL;
 pub use super::jobs_tool::JOBS_TOOL;
 pub use super::mail_tool::{CODE_TOOL, MAIL_TOOL};
+pub use super::memory_tool::{MEMORY_TOOL, RESUME_TOOL};
 pub use super::page_tools_tool::{PAGE_TOOLS_TOOL, USE_TOOL_TOOL};
 pub use super::pay_tool::PAY_TOOL;
 pub use super::settings_tool::SETTINGS_TOOL;
@@ -162,6 +163,7 @@ pub fn tools() -> Vec<Tool> {
     .chain(std::iter::once(super::files_tool::definition()))
     .chain(std::iter::once(super::settings_tool::definition()))
     .chain(std::iter::once(super::watch_tool::definition()))
+    .chain(super::memory_tool::definitions())
     .collect()
 }
 
@@ -184,6 +186,8 @@ pub fn is_tool(name: &str) -> bool {
             | FILES_TOOL
             | SETTINGS_TOOL
             | WATCH_TOOL
+            | MEMORY_TOOL
+            | RESUME_TOOL
     )
 }
 
@@ -247,6 +251,9 @@ pub async fn call(
             super::page_tools_tool::call(handsoff, session, agent, name, args, browser).await
         }
         FILES_TOOL => super::files_tool::call(handsoff, session, agent, args).await,
+        MEMORY_TOOL | RESUME_TOOL => {
+            super::memory_tool::call(handsoff, session, agent, name, args).await
+        }
         WATCH_TOOL => super::watch_tool::call(handsoff, session, agent, args).await,
         SETTINGS_TOOL => super::settings_tool::call(handsoff, session, agent, args, browser).await,
         CODE_TOOL | MAIL_TOOL => {

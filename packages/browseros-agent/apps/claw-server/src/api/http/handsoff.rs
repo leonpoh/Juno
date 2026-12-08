@@ -389,6 +389,25 @@ pub(super) async fn accounts(State(state): State<AppState>) -> Json<Value> {
     Json(serde_json::to_value(state.handsoff.accounts.registry().await).unwrap_or(Value::Null))
 }
 
+/// GET /api/v1/handsoff/memory: what agents noted for next time.
+pub(super) async fn memory(State(state): State<AppState>) -> Json<Value> {
+    let mut notes = state.handsoff.memory.list().await;
+    notes.reverse();
+    Json(json!({"notes": notes}))
+}
+
+/// DELETE /api/v1/handsoff/memory/{id}: the person deletes a note.
+pub(super) async fn memory_forget(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> StatusCode {
+    if state.handsoff.memory.forget(&id, None).await {
+        StatusCode::NO_CONTENT
+    } else {
+        StatusCode::NOT_FOUND
+    }
+}
+
 /// GET /api/v1/handsoff/watches: pages and reminders Juno keeps for agents.
 pub(super) async fn watches(State(state): State<AppState>) -> Json<Value> {
     Json(json!({"watches": state.handsoff.watches.list().await}))
