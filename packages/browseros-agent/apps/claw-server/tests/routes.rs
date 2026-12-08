@@ -554,6 +554,7 @@ async fn mcp_initialize_list_guard_audit_and_delete() -> anyhow::Result<()> {
         "juno_claim",
         "juno_done",
         "juno_profile",
+        "juno_accounts",
     ];
     assert_eq!(listed, expected);
 

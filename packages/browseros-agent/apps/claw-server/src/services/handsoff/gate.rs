@@ -473,7 +473,9 @@ mod tests {
         ));
         handsoff
             .accounts
-            .update(&account.id, |account| account.status = AccountStatus::Active)
+            .update(&account.id, |account| {
+                account.status = AccountStatus::Active
+            })
             .await;
         assert!(matches!(
             evaluate(&handsoff, create("s1", url), Duration::ZERO).await,

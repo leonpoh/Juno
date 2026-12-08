@@ -6,6 +6,7 @@ import { Page } from '@/components/layout/Page'
 import { Analytics } from '@/modules/analytics/Analytics'
 import { Audit } from '@/screens/audit/Audit'
 import { Cockpit } from '@/screens/cockpit/Cockpit'
+import { Accounts } from '@/screens/handsoff/Accounts'
 import { AllowInbox } from '@/screens/handsoff/AllowInbox'
 import { MissionControl } from '@/screens/handsoff/MissionControl'
 import { Permissions } from '@/screens/handsoff/Permissions'
@@ -29,6 +30,7 @@ export function App() {
           <Route path="/cockpit" element={<Cockpit />} />
           <Route path="/allow" element={<AllowInbox />} />
           <Route path="/permissions" element={<Permissions />} />
+          <Route path="/accounts" element={<Accounts />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/mcp" element={<Mcp />} />
           <Route

@@ -180,10 +180,18 @@ pub struct Registry {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Refusal {
     /// The person already has a live account there: sign in instead.
-    Exists { account: String, login: String },
+    Exists {
+        account: String,
+        login: String,
+    },
     /// Too many sign-ups today; resumes when the oldest one is a day old.
-    DailyCap { cap: u32, resume_ms: i64 },
-    SiteCap { cap: u32 },
+    DailyCap {
+        cap: u32,
+        resume_ms: i64,
+    },
+    SiteCap {
+        cap: u32,
+    },
 }
 
 impl Refusal {
@@ -236,7 +244,11 @@ pub fn site_tag(site: &str) -> String {
 /// The login to sign up with, or `None` when the person has to make the alias themselves
 /// (iCloud Hide My Email) or has no email in their profile.
 #[must_use]
-pub fn alias_for(setting: &AliasSetting, profile_email: Option<&str>, site: &str) -> Option<String> {
+pub fn alias_for(
+    setting: &AliasSetting,
+    profile_email: Option<&str>,
+    site: &str,
+) -> Option<String> {
     let tag = site_tag(site);
     let plus = |base: &str| -> Option<String> {
         let (local, domain) = base.trim().split_once('@')?;
@@ -254,7 +266,9 @@ pub fn alias_for(setting: &AliasSetting, profile_email: Option<&str>, site: &str
             }
         }
         AliasSetting::GmailPlus { base } => plus(base),
-        AliasSetting::Domain { domain } => Some(format!("{tag}@{}", domain.trim_start_matches('@'))),
+        AliasSetting::Domain { domain } => {
+            Some(format!("{tag}@{}", domain.trim_start_matches('@')))
+        }
         AliasSetting::Icloud => None,
         AliasSetting::None => profile_email.map(|email| email.trim().to_string()),
     }
@@ -352,7 +366,9 @@ impl Accounts {
             .accounts
             .iter()
             .filter(|account| account.status.live())
-            .filter(|account| site_matches(&account.site, site) || site_matches(site, &account.site))
+            .filter(|account| {
+                site_matches(&account.site, site) || site_matches(site, &account.site)
+            })
             .cloned()
             .collect()
     }
@@ -364,7 +380,9 @@ impl Accounts {
             .accounts
             .iter()
             .filter(|account| account.status.live())
-            .filter(|account| site_matches(&account.site, site) || site_matches(site, &account.site))
+            .filter(|account| {
+                site_matches(&account.site, site) || site_matches(site, &account.site)
+            })
             .collect();
         let site_cap = state
             .settings
@@ -506,7 +524,11 @@ mod tests {
         assert_eq!(site_tag("boards.greenhouse.io"), "greenhouse");
         assert_eq!(site_tag("careers.example.com.sg"), "example");
         assert_eq!(
-            alias_for(&AliasSetting::Auto, Some("leon.p+x@gmail.com"), "jobs.lever.co"),
+            alias_for(
+                &AliasSetting::Auto,
+                Some("leon.p+x@gmail.com"),
+                "jobs.lever.co"
+            ),
             Some("leon.p+lever@gmail.com".into())
         );
         assert_eq!(
@@ -523,7 +545,10 @@ mod tests {
             ),
             Some("myworkdayjobs@leon.dev".into())
         );
-        assert_eq!(alias_for(&AliasSetting::Icloud, Some("a@b.c"), "x.com"), None);
+        assert_eq!(
+            alias_for(&AliasSetting::Icloud, Some("a@b.c"), "x.com"),
+            None
+        );
         assert_eq!(alias_for(&AliasSetting::Auto, None, "x.com"), None);
     }
 
@@ -561,7 +586,9 @@ mod tests {
         ));
         // Abandoned sign-ups free the site and do not count towards the day.
         accounts
-            .update(&made.id, |account| account.status = AccountStatus::Abandoned)
+            .update(&made.id, |account| {
+                account.status = AccountStatus::Abandoned
+            })
             .await;
         assert_eq!(accounts.check_caps("greenhouse.io", now).await, Ok(()));
         Ok(())
@@ -576,10 +603,15 @@ mod tests {
         let now = now_ms();
         let reopened = Accounts::open(store);
         assert_eq!(
-            reopened.signup_approved("s1", "boards.greenhouse.io", now).await,
+            reopened
+                .signup_approved("s1", "boards.greenhouse.io", now)
+                .await,
             Some(made.id.clone())
         );
-        assert_eq!(reopened.signup_approved("s2", "greenhouse.io", now).await, None);
+        assert_eq!(
+            reopened.signup_approved("s2", "greenhouse.io", now).await,
+            None
+        );
         assert_eq!(reopened.signup_approved("s1", "lever.co", now).await, None);
         assert_eq!(
             reopened
@@ -590,7 +622,10 @@ mod tests {
         reopened
             .update(&made.id, |account| account.status = AccountStatus::Active)
             .await;
-        assert_eq!(reopened.signup_approved("s1", "greenhouse.io", now).await, None);
+        assert_eq!(
+            reopened.signup_approved("s1", "greenhouse.io", now).await,
+            None
+        );
         Ok(())
     }
 }

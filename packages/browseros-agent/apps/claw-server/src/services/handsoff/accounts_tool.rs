@@ -259,7 +259,10 @@ async fn plan(
     let vault = handsoff.profile.vault().await;
     let email = vault.profile.fields.get("email").map(String::as_str);
     let login = match method {
-        LoginMethod::Google => format!("Sign in with Google ({})", email.unwrap_or("your Google account")),
+        LoginMethod::Google => format!(
+            "Sign in with Google ({})",
+            email.unwrap_or("your Google account")
+        ),
         LoginMethod::Apple => "Sign in with Apple".to_string(),
         LoginMethod::Passkey => "Passkey on this computer".to_string(),
         LoginMethod::Email => {
@@ -387,8 +390,12 @@ async fn plan(
             text(
                 value,
                 match method {
-                    LoginMethod::Email => "Approved. Fill the form with juno_profile values and this login; for the password field call action \"password\" with the page id. The site's Create account button will go through. Then call \"created\".",
-                    _ => "Approved. Use the page's sign-in button for this method; the person may need to confirm on their phone (juno_ask kind \"sign_in\" if so). Then call \"created\".",
+                    LoginMethod::Email => {
+                        "Approved. Fill the form with juno_profile values and this login; for the password field call action \"password\" with the page id. The site's Create account button will go through. Then call \"created\"."
+                    }
+                    _ => {
+                        "Approved. Use the page's sign-in button for this method; the person may need to confirm on their phone (juno_ask kind \"sign_in\" if so). Then call \"created\"."
+                    }
                 },
             )
         }

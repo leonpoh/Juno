@@ -16,6 +16,7 @@ describe('primaryNavItems', () => {
       'Live tabs',
       'Permissions',
       'Profile',
+      'Accounts',
       'Skills',
       'Connected agents',
       'History',

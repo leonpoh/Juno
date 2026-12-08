@@ -12,9 +12,11 @@ import {
   errandProgress,
   isCalmHeadline,
   scopeLabel,
+  signupsLeftToday,
+  sortAccounts,
   sortRules,
 } from './handsoff.helpers'
-import type { ErrandCard, Rule } from './handsoff.types'
+import type { Account, ErrandCard, Rule } from './handsoff.types'
 
 function card(partial: Partial<ErrandCard>): ErrandCard {
   return {
@@ -109,5 +111,43 @@ describe('handsoff helpers', () => {
   it('keeps headlines calm', () => {
     expect(isCalmHeadline("Greenhouse wants to check you're human")).toBe(true)
     expect(isCalmHeadline('Blocked by Cloudflare')).toBe(false)
+  })
+})
+
+function account(partial: Partial<Account>): Account {
+  return {
+    id: 'a',
+    site: 'greenhouse.io',
+    login: 'me+greenhouse@gmail.com',
+    method: 'email',
+    createdMs: 0,
+    createdBy: 'Claude',
+    why: 'Apply',
+    shared: [],
+    status: 'active',
+    history: [],
+    ...partial,
+  }
+}
+
+describe('accounts', () => {
+  it('lists live accounts before closed ones, newest first', () => {
+    const sorted = sortAccounts([
+      account({ id: 'closed', status: 'closed', createdMs: 9 }),
+      account({ id: 'old', createdMs: 1 }),
+      account({ id: 'new', createdMs: 5 }),
+    ])
+    expect(sorted.map((a) => a.id)).toEqual(['new', 'old', 'closed'])
+  })
+
+  it('counts sign-ups left today, ignoring unfinished ones', () => {
+    const now = 100 * 60 * 60 * 1000
+    const accounts = [
+      account({ createdMs: now - 1000 }),
+      account({ createdMs: now - 2000, status: 'abandoned' }),
+      account({ createdMs: now - 25 * 60 * 60 * 1000 }),
+    ]
+    expect(signupsLeftToday(accounts, 10, now)).toBe(9)
+    expect(signupsLeftToday(accounts, 1, now)).toBe(0)
   })
 })

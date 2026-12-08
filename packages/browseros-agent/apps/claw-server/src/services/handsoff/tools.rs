@@ -194,9 +194,7 @@ pub async fn call(
         CLAIM_TOOL => claim(handsoff, session, agent, args).await,
         DONE_TOOL => done(handsoff, session, args).await,
         PROFILE_TOOL => profile(handsoff, session, agent, args).await,
-        ACCOUNTS_TOOL => {
-            super::accounts_tool::call(handsoff, session, agent, args, browser).await
-        }
+        ACCOUNTS_TOOL => super::accounts_tool::call(handsoff, session, agent, args, browser).await,
         _ => error(format!("Unknown Juno tool {name}")),
     }
 }
@@ -461,7 +459,10 @@ async fn done(handsoff: &Handsoff, session: &str, args: &Value) -> CallToolResul
 }
 
 /// Opens (or joins) an Allow item and waits a bounded chunk for it, consuming it once decided.
-pub(super) async fn open_and_wait(handsoff: &Handsoff, request: OpenItem) -> super::allow::AllowItem {
+pub(super) async fn open_and_wait(
+    handsoff: &Handsoff,
+    request: OpenItem,
+) -> super::allow::AllowItem {
     let (item, created) = handsoff.inbox.open(request).await;
     if created {
         let mut record = AuditRecord::new(AuditEvent::ItemOpened, item.headline.clone(), "agent");

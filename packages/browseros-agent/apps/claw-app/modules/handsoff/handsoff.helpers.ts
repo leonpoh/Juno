@@ -8,6 +8,9 @@
  */
 
 import type {
+  Account,
+  AccountRequest,
+  AccountStatus,
   AllowItem,
   ErrandCard,
   ErrandStatus,
@@ -116,4 +119,43 @@ export function sortRules(rules: Rule[]): Rule[] {
 /** Words that must never reach a headline the person sees (ALLOW_INBOX.md). */
 export function isCalmHeadline(text: string): boolean {
   return !/\b(error|failed|blocked)\b/i.test(text)
+}
+
+export const ACCOUNT_STATUS_LABEL: Record<AccountStatus, string> = {
+  creating: 'Being created',
+  active: 'Active',
+  unsubscribed: 'Unsubscribed',
+  closure_requested: 'Closure requested',
+  closed: 'Closed',
+  abandoned: 'Not finished',
+}
+
+export const ACCOUNT_REQUEST_LABEL: Record<AccountRequest, string> = {
+  unsubscribe: 'Unsubscribe from emails',
+  cancel_subscription: 'Cancel subscription',
+  delete_account: 'Request deletion',
+  retire_alias: 'Retire alias',
+}
+
+/** Accounts that still exist first (newest first), then closed and unfinished ones. */
+export function sortAccounts(accounts: Account[]): Account[] {
+  const gone = (account: Account) =>
+    account.status === 'closed' || account.status === 'abandoned' ? 1 : 0
+  return [...accounts].sort(
+    (a, b) => gone(a) - gone(b) || b.createdMs - a.createdMs,
+  )
+}
+
+/** How many sign-ups are left today under the person's daily cap. */
+export function signupsLeftToday(
+  accounts: Account[],
+  perDay: number,
+  now = Date.now(),
+): number {
+  const day = 24 * 60 * 60 * 1000
+  const today = accounts.filter(
+    (account) =>
+      account.status !== 'abandoned' && now - account.createdMs < day,
+  ).length
+  return Math.max(0, perDay - today)
 }

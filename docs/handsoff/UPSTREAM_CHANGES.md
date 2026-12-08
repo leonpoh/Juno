@@ -15,3 +15,5 @@ New files of our own (`handsoff_*`, `handsoff-*`) don't need listing.
 | 2026-12-08 | `apps/claw-server/src/api/http/mod.rs` | `/api/v1/handsoff/*` routes | Cockpit API |
 | 2026-12-08 | `apps/claw-server/Cargo.toml` | `ring` dependency (already in the tree via rustls) | Profile encryption |
 | 2026-12-08 | `apps/claw-server/tests/routes.rs`, `tests/fixtures/free_path/*.txt` | Expected tool lists include the `juno_*` tools | Tool surface changed on purpose |
+| 2026-12-08 | `apps/claw-server/src/api/mcp/service.rs` | `juno_accounts` captures the session's browser view (same admission as browser tools) and passes it to the handsoff tool call | Saving a generated password in the browser's password store without the agent seeing it |
+| 2026-12-08 | `apps/claw-server/src/api/http/mod.rs` | `/api/v1/handsoff/accounts*` routes | Accounts screen |

@@ -192,3 +192,52 @@ export interface Vault {
   >
   siteGrants: string[]
 }
+
+export type AccountStatus =
+  | 'creating'
+  | 'active'
+  | 'unsubscribed'
+  | 'closure_requested'
+  | 'closed'
+  | 'abandoned'
+export type LoginMethod = 'email' | 'google' | 'apple' | 'passkey'
+export type AccountRequest =
+  | 'unsubscribe'
+  | 'cancel_subscription'
+  | 'delete_account'
+  | 'retire_alias'
+
+export interface Account {
+  id: string
+  site: string
+  login: string
+  method: LoginMethod
+  createdMs: number
+  createdBy: string
+  why: string
+  errand?: string
+  shared: string[]
+  /** The browser password store's id; the password itself is never sent. */
+  passwordRef?: string
+  status: AccountStatus
+  request?: AccountRequest | null
+  history: { atMs: number; note: string }[]
+}
+
+export type AliasSetting =
+  | { provider: 'auto' }
+  | { provider: 'gmail_plus'; base: string }
+  | { provider: 'domain'; domain: string }
+  | { provider: 'icloud' }
+  | { provider: 'none' }
+
+export interface AccountSettings {
+  caps: { perDay: number; perSite: number }
+  alias: AliasSetting
+  siteLimits: Record<string, number>
+}
+
+export interface AccountRegistry {
+  accounts: Account[]
+  settings: AccountSettings
+}

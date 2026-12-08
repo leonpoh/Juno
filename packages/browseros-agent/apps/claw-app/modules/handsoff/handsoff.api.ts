@@ -14,6 +14,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { resolveApiBaseUrl } from '@/modules/api/client'
 import type {
+  AccountRegistry,
+  AccountRequest,
+  AccountSettings,
+  AccountStatus,
   AllowInbox,
   AuditRecord,
   ItemDecision,
@@ -158,5 +162,40 @@ export function useRevokeRule() {
 export function useSaveVault() {
   return useHandsoffMutation((vault: Vault) =>
     call('/profile', { method: 'PUT', body: JSON.stringify(vault) }),
+  )
+}
+
+export function useAccounts() {
+  return useQuery({
+    queryKey: [...KEY, 'accounts'],
+    queryFn: () => call<AccountRegistry>('/accounts'),
+    refetchInterval: 10000,
+  })
+}
+
+/** Ask an agent to clean up an account, withdraw that ask (`request: null`), or set its status. */
+export function useChangeAccount() {
+  return useHandsoffMutation(
+    ({
+      id,
+      ...body
+    }: {
+      id: string
+      request?: AccountRequest | null
+      status?: AccountStatus
+    }) =>
+      call(`/accounts/${encodeURIComponent(id)}`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+  )
+}
+
+export function useSaveAccountSettings() {
+  return useHandsoffMutation((settings: AccountSettings) =>
+    call('/accounts/settings', {
+      method: 'PUT',
+      body: JSON.stringify(settings),
+    }),
   )
 }
