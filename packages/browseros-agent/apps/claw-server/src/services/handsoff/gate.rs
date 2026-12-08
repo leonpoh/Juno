@@ -1,0 +1,583 @@
+//! The enforced approval gate.
+//!
+//! Every page-changing call passes through here before it runs: MCP tools via the dispatch guard
+//! list, and each primitive inside a `run` script via `ScriptInnerCallHook::gate_primitive`. The
+//! gate classifies the call, asks the standing rules, and then:
+//!
+//! - **allow**: the call proceeds untouched;
+//! - **never**: the call is refused, quoting the rule;
+//! - **ask**: the call is *held*. An Approve item opens in the Allow inbox and the agent is told
+//!   `{status: "awaiting_approval", requestId}`. Re-sending the identical call re-attaches to the
+//!   same item and waits again (bounded), so an agent needs no new tool to wait. Once approved,
+//!   exactly that call runs, once; if the page's URL changed meanwhile it does not run and the
+//!   agent is told to re-plan. Declined calls never run.
+//!
+//! The agent cannot approve its own action: decisions only arrive through the cockpit's HTTP API.
+//!
+//! This module is the decision; `api/mcp/guards/handsoff_gate.rs` is the glue that builds a
+//! [`GateRequest`] from a live tool call or script primitive.
+
+use super::{
+    Handsoff,
+    allow::{ItemKind, ItemState, LabelledValue, OpenItem, Remember},
+    audit::{AuditEvent, AuditRecord},
+    classify::{ActionInput, ActionKind, classify},
+    rules::{Effect, Rule, RuleAction, RuleSource, Scope},
+    store::{now_ms, site_of},
+};
+use sha2::{Digest, Sha256};
+use std::time::Duration;
+
+/// How long one held call waits for the person before returning "awaiting_approval". Below common
+/// MCP client timeouts; the agent re-sends the call to keep waiting.
+pub const GATE_WAIT: Duration = Duration::from_secs(20);
+
+/// Tools the gate looks at. Reading tools never change a page and are not gated.
+pub const GATED_TOOLS: [&str; 5] = ["act", "navigate", "evaluate_in_page", "upload", "tabs"];
+
+/// One call as the gate sees it.
+#[derive(Clone, Debug, Default)]
+pub struct GateRequest {
+    pub session: String,
+    pub agent: String,
+    pub input: ActionInput,
+    pub page: Option<u32>,
+    /// The page's URL now; for navigation, where it is going instead.
+    pub url: Option<String>,
+    pub target_url: Option<String>,
+    pub title: Option<String>,
+    pub tab_id: Option<i64>,
+    /// Canonical form of the call, hashed into the fingerprint.
+    pub call_key: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum GateOutcome {
+    Proceed,
+    Refuse(String),
+    Hold { item_id: String, message: String },
+}
+
+fn fingerprint(request: &GateRequest) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(request.session.as_bytes());
+    hasher.update([0]);
+    hasher.update(request.call_key.as_bytes());
+    // The URL is deliberately left out: an approval found for the same call on a page whose URL
+    // has since changed must be noticed as stale, not silently treated as a new request.
+    format!("approve:{:x}", hasher.finalize())
+}
+
+fn ask_phrase(kind: ActionKind) -> &'static str {
+    match kind {
+        ActionKind::Pay => "Pay or place the order",
+        ActionKind::Submit => "Submit",
+        ActionKind::CreateAccount => "Create an account",
+        ActionKind::ChangeAccount => "Change account settings",
+        ActionKind::Delete => "Delete or close",
+        ActionKind::ShareFile => "Share a file",
+        ActionKind::Script => "Run a script",
+        ActionKind::Fill => "Fill in a form",
+        ActionKind::Navigate => "Open a page",
+        ActionKind::AddToCart => "Add to cart",
+        ActionKind::Read => "Read",
+    }
+}
+
+/// "Click \"Submit application\" on boards.greenhouse.io", for the audit log.
+fn describe(request: &GateRequest, kind: ActionKind, site: &str) -> String {
+    match &request.input.target {
+        Some(target) if !target.name.is_empty() => {
+            format!("{} \"{}\" on {site}", ask_phrase(kind), target.name)
+        }
+        _ => format!("{} on {site} ({})", ask_phrase(kind), request.input.tool),
+    }
+}
+
+/// Decides one call. Pure with respect to the browser: everything it needs is in `request`.
+pub async fn evaluate(handsoff: &Handsoff, request: GateRequest, wait: Duration) -> GateOutcome {
+    let kind = classify(&request.input);
+    if kind == ActionKind::Read {
+        return GateOutcome::Proceed;
+    }
+    // Paused, stopped and over-budget errands do no more page work.
+    if let Some(reason) = handsoff.mission.spend_action(&request.session).await {
+        return GateOutcome::Refuse(reason);
+    }
+    let site = request
+        .target_url
+        .as_deref()
+        .or(request.url.as_deref())
+        .and_then(site_of);
+    let site_label = site.clone().unwrap_or_else(|| "this page".into());
+    let errand = handsoff.errand_for_session(&request.session).await;
+    let decision = handsoff
+        .rules
+        .decide(kind, site.as_deref(), errand.as_deref())
+        .await;
+    let action = describe(&request, kind, &site_label);
+    let record = |event: AuditEvent, decided_by: &str, rule: Option<&Rule>, item: Option<&str>| {
+        let mut record = AuditRecord::new(event, action.clone(), decided_by);
+        record.site = site.clone();
+        record.agent = Some(request.agent.clone());
+        record.session = Some(request.session.clone());
+        record.errand = errand.clone();
+        record.rule = rule.map(|rule| rule.label.clone());
+        record.item = item.map(str::to_string);
+        record
+    };
+    match decision.effect {
+        Effect::Allow => {
+            if kind.irreversible() {
+                handsoff.audit.record(&record(
+                    AuditEvent::AllowedByRule,
+                    "rule",
+                    decision.rule.as_ref(),
+                    None,
+                ));
+            }
+            GateOutcome::Proceed
+        }
+        Effect::Never => {
+            handsoff.audit.record(&record(
+                AuditEvent::Refused,
+                "rule",
+                decision.rule.as_ref(),
+                None,
+            ));
+            let label = decision
+                .rule
+                .as_ref()
+                .map_or("a standing rule", |rule| rule.label.as_str());
+            GateOutcome::Refuse(format!(
+                "Not allowed: the person's rule \"{label}\" says never. Nothing was done. Choose another way that this rule allows, or stop and report this step as Stopped with that reason."
+            ))
+        }
+        Effect::Ask => {
+            let fingerprint = fingerprint(&request);
+            if let Some(outcome) = settle(
+                handsoff,
+                &request,
+                &fingerprint,
+                kind,
+                &site,
+                &errand,
+                &record,
+            )
+            .await
+            {
+                return outcome;
+            }
+            let mut values = Vec::new();
+            if let Some(target) = &request.input.target
+                && !target.name.is_empty()
+            {
+                values.push(LabelledValue {
+                    label: "Button".into(),
+                    value: target.name.clone(),
+                });
+            }
+            if let (Some(page), Some(url)) = (request.page, request.url.as_deref()) {
+                values.extend(handsoff.fills_for(page, url).await);
+            }
+            if let Some(target) = &request.target_url {
+                values.push(LabelledValue {
+                    label: "Address".into(),
+                    value: target.clone(),
+                });
+            }
+            let (item, created) = handsoff
+                .inbox
+                .open(OpenItem {
+                    kind: Some(ItemKind::Approve),
+                    fingerprint: fingerprint.clone(),
+                    headline: format!("{} on {site_label}?", ask_phrase(kind)),
+                    detail: request.title.clone(),
+                    values,
+                    cannot_undo: kind
+                        .irreversible()
+                        .then(|| "This can't be undone once it's done.".to_string()),
+                    site: site.clone(),
+                    errand: errand.clone(),
+                    agent: request.agent.clone(),
+                    session: request.session.clone(),
+                    page: request.page,
+                    browser_tab_id: request.tab_id,
+                    url: request.url.clone(),
+                    title: request.title.clone(),
+                    remember_options: vec![Remember::Once, Remember::Errand, Remember::Site],
+                })
+                .await;
+            if created {
+                handsoff.audit.record(&record(
+                    AuditEvent::Held,
+                    "rule",
+                    decision.rule.as_ref(),
+                    Some(&item.id),
+                ));
+            }
+            if !wait.is_zero() {
+                handsoff.inbox.wait(&item.id, wait).await;
+                if let Some(outcome) = settle(
+                    handsoff,
+                    &request,
+                    &fingerprint,
+                    kind,
+                    &site,
+                    &errand,
+                    &record,
+                )
+                .await
+                {
+                    return outcome;
+                }
+            }
+            GateOutcome::Hold {
+                message: format!(
+                    "{{\"status\":\"awaiting_approval\",\"requestId\":\"{}\"}} Held for the person's approval in Juno's Allow inbox: \"{}\". Nothing has been done yet. To keep waiting, send this exact same call again; it runs once approved. Meanwhile you may carry on with other work that does not depend on this page.",
+                    item.id, item.headline
+                ),
+                item_id: item.id,
+            }
+        }
+    }
+}
+
+/// Acts on an already-decided item for this call, if there is one.
+async fn settle(
+    handsoff: &Handsoff,
+    request: &GateRequest,
+    fingerprint: &str,
+    kind: ActionKind,
+    site: &Option<String>,
+    errand: &Option<String>,
+    record: &impl Fn(AuditEvent, &str, Option<&Rule>, Option<&str>) -> AuditRecord,
+) -> Option<GateOutcome> {
+    let item = handsoff.inbox.find(fingerprint).await?;
+    match item.state {
+        ItemState::Approved => {
+            let item = handsoff.inbox.consume(&item.id).await?;
+            if item.url != request.url {
+                handsoff
+                    .audit
+                    .record(&record(AuditEvent::Stale, "browser", None, Some(&item.id)));
+                return Some(GateOutcome::Refuse(
+                    "The page changed while this step waited for approval, so it was not done. Look at the page again and re-plan; if the step is still needed, send it again and it will be held for approval.".into(),
+                ));
+            }
+            remember(handsoff, &item.remember, kind, site, errand).await;
+            handsoff.audit.record(&record(
+                AuditEvent::Approved,
+                "person",
+                None,
+                Some(&item.id),
+            ));
+            Some(GateOutcome::Proceed)
+        }
+        ItemState::Declined => {
+            handsoff.inbox.consume(&item.id).await;
+            handsoff.audit.record(&record(
+                AuditEvent::Declined,
+                "person",
+                None,
+                Some(&item.id),
+            ));
+            Some(GateOutcome::Refuse(format!(
+                "The person declined \"{}\". Nothing was done. Do not retry it; carry on with other work or stop and say so.",
+                item.headline
+            )))
+        }
+        _ => None,
+    }
+}
+
+/// Turns a "remember" choice into a standing rule, so it shows on the ledger and can be revoked.
+async fn remember(
+    handsoff: &Handsoff,
+    remember: &Option<Remember>,
+    kind: ActionKind,
+    site: &Option<String>,
+    errand: &Option<String>,
+) {
+    let scope = match (remember, site, errand) {
+        (Some(Remember::Site), Some(site), _) => Scope::Site { site: site.clone() },
+        (Some(Remember::Errand), _, Some(errand)) => Scope::Errand {
+            errand: errand.clone(),
+        },
+        (Some(Remember::Always), _, _) => Scope::All,
+        _ => return,
+    };
+    let where_ = match &scope {
+        Scope::All => "everywhere".to_string(),
+        Scope::Site { site } => format!("on {site}"),
+        Scope::Errand { errand } => format!("for errand {errand}"),
+    };
+    let rule = Rule {
+        id: format!("remembered-{}", ulid::Ulid::new()),
+        scope,
+        action: RuleAction::Kind(kind),
+        effect: Effect::Allow,
+        label: format!("{} {where_}: allowed (remembered)", kind.label()),
+        source: RuleSource::Remembered,
+        created_ms: now_ms(),
+        expires_ms: None,
+    };
+    if let Err(error) = handsoff.rules.upsert(rule).await {
+        tracing::warn!(%error, "could not save a remembered choice");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::services::handsoff::classify::PageControl;
+    use crate::services::handsoff::{
+        allow::{DecisionAction, ItemDecision},
+        rules::AnyAction,
+        store::JsonStore,
+    };
+
+    fn handsoff() -> (tempfile::TempDir, Handsoff) {
+        let dir = tempfile::tempdir().unwrap_or_else(|_| unreachable!());
+        let handsoff = Handsoff::with_store(JsonStore::at(dir.path().to_path_buf()));
+        (dir, handsoff)
+    }
+
+    fn submit_click(url: &str) -> GateRequest {
+        GateRequest {
+            session: "s1".into(),
+            agent: "Claude".into(),
+            input: ActionInput {
+                tool: "act".into(),
+                act_kind: Some("click".into()),
+                target: Some(PageControl {
+                    role: "button".into(),
+                    name: "Submit application".into(),
+                }),
+                ..ActionInput::default()
+            },
+            page: Some(3),
+            url: Some(url.into()),
+            call_key: "act:{\"kind\":\"click\",\"ref\":\"e9\"}".into(),
+            ..GateRequest::default()
+        }
+    }
+
+    async fn decide(
+        handsoff: &Handsoff,
+        id: &str,
+        action: DecisionAction,
+        remember: Option<Remember>,
+    ) {
+        handsoff
+            .inbox
+            .decide(
+                id,
+                &ItemDecision {
+                    action,
+                    remember,
+                    answer: None,
+                },
+            )
+            .await;
+    }
+
+    #[tokio::test]
+    async fn an_irreversible_click_is_held_then_runs_exactly_once_after_approval() {
+        let (_dir, handsoff) = handsoff();
+        let url = "https://boards.greenhouse.io/acme/jobs/1";
+        let GateOutcome::Hold { item_id, message } =
+            evaluate(&handsoff, submit_click(url), Duration::ZERO).await
+        else {
+            panic!("expected a hold");
+        };
+        assert!(message.contains("awaiting_approval"));
+        // Re-sending reattaches to the same item instead of opening a second one.
+        let GateOutcome::Hold { item_id: again, .. } =
+            evaluate(&handsoff, submit_click(url), Duration::ZERO).await
+        else {
+            panic!("still held");
+        };
+        assert_eq!(item_id, again);
+        let item = handsoff.inbox.get(&item_id).await;
+        assert_eq!(
+            item.as_ref().map(|item| item.headline.as_str()),
+            Some("Submit on boards.greenhouse.io?")
+        );
+        decide(&handsoff, &item_id, DecisionAction::Approve, None).await;
+        assert_eq!(
+            evaluate(&handsoff, submit_click(url), Duration::ZERO).await,
+            GateOutcome::Proceed
+        );
+        // The approval was used up: the next identical submit asks again.
+        assert!(matches!(
+            evaluate(&handsoff, submit_click(url), Duration::ZERO).await,
+            GateOutcome::Hold { .. }
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_declined_action_never_runs() {
+        let (_dir, handsoff) = handsoff();
+        let url = "https://shop.example/checkout";
+        let GateOutcome::Hold { item_id, .. } =
+            evaluate(&handsoff, submit_click(url), Duration::ZERO).await
+        else {
+            panic!("expected a hold");
+        };
+        decide(&handsoff, &item_id, DecisionAction::Decline, None).await;
+        assert!(matches!(
+            evaluate(&handsoff, submit_click(url), Duration::ZERO).await,
+            GateOutcome::Refuse(message) if message.contains("declined")
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_page_that_changed_while_waiting_is_not_acted_on() {
+        let (_dir, handsoff) = handsoff();
+        let GateOutcome::Hold { item_id, .. } = evaluate(
+            &handsoff,
+            submit_click("https://a.example/form"),
+            Duration::ZERO,
+        )
+        .await
+        else {
+            panic!("expected a hold");
+        };
+        decide(&handsoff, &item_id, DecisionAction::Approve, None).await;
+        // The agent re-sends the same call, but the page has moved on.
+        let moved = submit_click("https://a.example/somewhere-else");
+        assert!(matches!(
+            evaluate(&handsoff, moved, Duration::ZERO).await,
+            GateOutcome::Refuse(message) if message.contains("page changed")
+        ));
+        assert!(
+            handsoff
+                .audit
+                .recent(5)
+                .iter()
+                .any(|record| record.event == AuditEvent::Stale)
+        );
+    }
+
+    #[tokio::test]
+    async fn waiting_returns_as_soon_as_the_person_decides() {
+        let (_dir, handsoff) = handsoff();
+        let handsoff = std::sync::Arc::new(handsoff);
+        let url = "https://boards.greenhouse.io/acme/jobs/1";
+        let pending = {
+            let handsoff = handsoff.clone();
+            tokio::spawn(async move {
+                evaluate(&handsoff, submit_click(url), Duration::from_secs(10)).await
+            })
+        };
+        let item_id = loop {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            if let Some(group) = handsoff.inbox.groups().await.first() {
+                break group.items[0].id.clone();
+            }
+        };
+        decide(&handsoff, &item_id, DecisionAction::Approve, None).await;
+        let outcome = pending.await.unwrap_or_else(|_| unreachable!());
+        assert_eq!(outcome, GateOutcome::Proceed);
+    }
+
+    #[tokio::test]
+    async fn never_rules_refuse_with_the_rule_name_and_remembered_choices_become_rules() {
+        let (_dir, handsoff) = handsoff();
+        handsoff
+            .rules
+            .upsert(Rule {
+                id: "bank".into(),
+                scope: Scope::Site {
+                    site: "mybank.com".into(),
+                },
+                action: RuleAction::Any(AnyAction::Any),
+                effect: Effect::Never,
+                label: "Banking sites are off-limits".into(),
+                source: RuleSource::Person,
+                created_ms: 1,
+                expires_ms: None,
+            })
+            .await
+            .unwrap_or_else(|_| unreachable!());
+        let mut visit = submit_click("https://example.com");
+        visit.input = ActionInput {
+            tool: "navigate".into(),
+            ..ActionInput::default()
+        };
+        visit.target_url = Some("https://www.mybank.com/login".into());
+        assert!(matches!(
+            evaluate(&handsoff, visit, Duration::ZERO).await,
+            GateOutcome::Refuse(message) if message.contains("Banking sites are off-limits")
+        ));
+
+        let url = "https://jobs.lever.co/acme/1";
+        let GateOutcome::Hold { item_id, .. } =
+            evaluate(&handsoff, submit_click(url), Duration::ZERO).await
+        else {
+            panic!("expected a hold");
+        };
+        decide(
+            &handsoff,
+            &item_id,
+            DecisionAction::Approve,
+            Some(Remember::Site),
+        )
+        .await;
+        assert_eq!(
+            evaluate(&handsoff, submit_click(url), Duration::ZERO).await,
+            GateOutcome::Proceed
+        );
+        // Remembered for the site: the next submit there goes ahead without asking.
+        let mut next = submit_click(url);
+        next.call_key = "act:other".into();
+        assert_eq!(
+            evaluate(&handsoff, next, Duration::ZERO).await,
+            GateOutcome::Proceed
+        );
+        let audit = handsoff.audit.recent(20);
+        assert!(audit.iter().any(|r| r.event == AuditEvent::Refused));
+        assert!(
+            audit
+                .iter()
+                .any(|r| r.event == AuditEvent::Approved && r.decided_by == "person")
+        );
+        assert!(audit.iter().any(|r| r.event == AuditEvent::AllowedByRule));
+    }
+
+    #[tokio::test]
+    async fn opaque_scripts_and_raw_cdp_are_held_on_a_page_with_a_pay_button() {
+        let (_dir, handsoff) = handsoff();
+        let controls = vec![PageControl {
+            role: "button".into(),
+            name: "Pay now".into(),
+        }];
+        for tool in [
+            "evaluate_in_page",
+            "cdp:Input.dispatchMouseEvent",
+            "cdp:Runtime.evaluate",
+        ] {
+            let request = GateRequest {
+                session: "s1".into(),
+                agent: "Claude".into(),
+                input: ActionInput {
+                    tool: tool.into(),
+                    page_controls: controls.clone(),
+                    ..ActionInput::default()
+                },
+                page: Some(1),
+                url: Some("https://shop.example/pay".into()),
+                call_key: tool.into(),
+                ..GateRequest::default()
+            };
+            assert!(
+                matches!(
+                    evaluate(&handsoff, request, Duration::ZERO).await,
+                    GateOutcome::Hold { .. }
+                ),
+                "{tool}"
+            );
+        }
+    }
+}

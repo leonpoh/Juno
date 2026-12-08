@@ -24,6 +24,7 @@ mod claude_desktop;
 mod cockpit;
 mod connections;
 mod feedback;
+mod handsoff;
 mod help_events;
 mod live;
 mod plan;
@@ -70,6 +71,30 @@ pub fn router(state: AppState) -> Router<AppState> {
             get(settings::agent).put(settings::update_agent),
         )
         .route("/api/v1/help/events", get(help_events::events))
+        // Juno's hands-off layer.
+        .route("/api/v1/handsoff/allow", get(handsoff::allow_list))
+        .route("/api/v1/handsoff/allow/batch", post(handsoff::allow_batch))
+        .route("/api/v1/handsoff/allow/{id}", post(handsoff::allow_decide))
+        .route("/api/v1/handsoff/events", get(handsoff::events))
+        .route("/api/v1/handsoff/mission", get(handsoff::mission))
+        .route(
+            "/api/v1/handsoff/errands/{id}",
+            post(handsoff::errand_action),
+        )
+        .route("/api/v1/handsoff/stop-all", post(handsoff::stop_all))
+        .route(
+            "/api/v1/handsoff/rules",
+            get(handsoff::rules).post(handsoff::upsert_rule),
+        )
+        .route(
+            "/api/v1/handsoff/rules/{id}",
+            axum::routing::delete(handsoff::delete_rule),
+        )
+        .route("/api/v1/handsoff/audit", get(handsoff::audit))
+        .route(
+            "/api/v1/handsoff/profile",
+            get(handsoff::profile).put(handsoff::put_profile),
+        )
         .route("/api/v1/screencasts", get(screencasts::screencasts))
         .route("/api/v1/sessions", get(sessions::list))
         .route("/api/v1/sessions/{session_id}", get(sessions::get))

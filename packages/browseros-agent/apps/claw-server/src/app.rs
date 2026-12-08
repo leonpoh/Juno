@@ -80,6 +80,8 @@ pub struct AppState {
     pub capture: Arc<CaptureHub>,
     pub cockpit: Arc<CockpitQuery>,
     pub help: Arc<crate::services::help::HelpRegistry>,
+    /// Juno's hands-off layer: standing rules, the approval gate's state, the Allow inbox.
+    pub handsoff: Arc<crate::services::handsoff::Handsoff>,
     /// Which tabs show the working overlay, and what the person's take over does.
     pub page_hold: Arc<PageHoldService>,
     pub claude_desktop: Arc<crate::services::claude_desktop::ClaudeDesktop>,
@@ -312,6 +314,9 @@ impl AppState {
         ));
         let captcha = crate::services::captcha::CaptchaService::from_env(config.mode);
         let help = Arc::new(crate::services::help::HelpRegistry::new(HELP_MAX_WAIT));
+        let handsoff = Arc::new(crate::services::handsoff::Handsoff::open(
+            &config.browserclaw_dir,
+        ));
         // SDK input cannot yield the catalog's overlay shield. A pursue handback must
         // leave the tab ready for the next Playwright run.
         let page_hold = PageHoldService::new(
@@ -383,6 +388,7 @@ impl AppState {
             capture,
             cockpit,
             help,
+            handsoff,
             page_hold,
             claude_desktop,
             extension_updates: Arc::default(),

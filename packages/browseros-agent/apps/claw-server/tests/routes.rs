@@ -548,6 +548,12 @@ async fn mcp_initialize_list_guard_audit_and_delete() -> anyhow::Result<()> {
         "mark_skill_run",
         "request_human_help",
         "await_human_help",
+        // Juno's hands-off tools.
+        "juno_status",
+        "juno_ask",
+        "juno_claim",
+        "juno_done",
+        "juno_profile",
     ];
     assert_eq!(listed, expected);
 

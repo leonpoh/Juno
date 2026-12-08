@@ -269,6 +269,8 @@ const GUARDS: &[ToolGuard] = &[
     guards::person_control::guard,
     guards::navigate_scheme::guard,
     guards::browser_connected::guard,
+    // Juno: last, so a call another guard refuses never opens an approval request.
+    super::guards::handsoff_gate::guard,
 ];
 
 const EFFECTS: &[NamedToolEffect] = &[
@@ -306,6 +308,11 @@ const EFFECTS: &[NamedToolEffect] = &[
         // Also an appended label: a saved profile target the native could not apply.
         name: "scope-notice",
         run: effects::scope_notice::apply,
+    },
+    NamedToolEffect {
+        // Juno: a landed check page or refusal becomes an Allow item, never a dead end.
+        name: "handsoff-checks",
+        run: effects::handsoff_checks::apply,
     },
     NamedToolEffect {
         name: "helper-discovery",
@@ -2498,6 +2505,7 @@ mod tests {
                 "page-ownership-notice",
                 "captcha-status",
                 "scope-notice",
+                "handsoff-checks",
                 "helper-discovery",
             ]
         );
@@ -2506,10 +2514,11 @@ mod tests {
         // agents' tabs. This assertion exists so the guard that used to refuse them
         // cannot be reintroduced without someone deleting this line on purpose. The
         // fourth guard, person_control, refuses only a page the person took over
-        // from the working overlay, whoever owns it.
+        // from the working overlay, whoever owns it. The fifth is Juno's consent gate, which
+        // decides on what an action does (pay, submit, delete), never on whose tab it is.
         assert_eq!(
             GUARDS.len(),
-            4,
+            5,
             "a guard was added. Ownership must not be one of them: it informs, it never blocks"
         );
         assert_eq!(

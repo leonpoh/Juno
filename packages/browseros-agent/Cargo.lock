@@ -553,6 +553,7 @@ dependencies = [
  "regex",
  "reqwest 0.12.28",
  "ress",
+ "ring",
  "rmcp",
  "rquickjs",
  "sea-orm",

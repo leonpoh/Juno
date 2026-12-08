@@ -1,0 +1,369 @@
+//! Juno's cockpit API: the Allow inbox, mission control, standing rules and the consent audit.
+//!
+//! Only the cockpit (a page served by the browser itself, on loopback) calls these; there is no
+//! MCP route to them, which is what keeps an agent from approving its own held actions.
+
+use crate::{
+    AppState,
+    ids::SessionId,
+    services::handsoff::{
+        allow::{AllowItem, DecisionAction, ItemDecision, ItemKind, Remember},
+        audit::{AuditEvent, AuditRecord},
+        classify::ActionKind,
+        rules::{Effect, Rule, RuleAction, RuleSource, Scope},
+        store::now_ms,
+    },
+};
+use axum::{
+    Json,
+    extract::{Path, Query, State},
+    http::StatusCode,
+    response::sse::{Event, KeepAlive, Sse},
+};
+use futures_util::Stream;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::convert::Infallible;
+
+/// Prefix of Allow-item ids that stand for BrowserOS's own human-help requests, so both show in
+/// one queue and resolve through one button.
+const HELP_PREFIX: &str = "help:";
+
+/// BrowserOS human-help requests, shown as Allow items.
+async fn help_items(state: &AppState) -> Vec<AllowItem> {
+    let mut items = Vec::new();
+    for session in state.sessions.snapshot().await {
+        let Some(request) = state.help.snapshot(session.id(), None, None, None).await else {
+            continue;
+        };
+        let kind = match request.kind {
+            Some(claw_api::models::HelpRequestKind::Login) => ItemKind::SignIn,
+            Some(claw_api::models::HelpRequestKind::Captcha) => ItemKind::Check,
+            Some(claw_api::models::HelpRequestKind::Approval) => ItemKind::Approve,
+            _ => ItemKind::Other,
+        };
+        let site = request
+            .url
+            .as_deref()
+            .and_then(crate::services::handsoff::store::site_of);
+        items.push(AllowItem {
+            id: format!("{HELP_PREFIX}{}", session.id().as_str()),
+            kind,
+            headline: request.reason.clone(),
+            detail: request.details.clone(),
+            values: Vec::new(),
+            cannot_undo: None,
+            site,
+            errand: None,
+            agents: vec![session.agent().label().to_string()],
+            sessions: vec![session.id().as_str().to_string()],
+            waiting_count: 1,
+            page: None,
+            browser_tab_id: Some(request.browser_tab_id),
+            url: request.url.clone(),
+            title: request.title.clone(),
+            remember_options: Vec::new(),
+            main_action: kind.main_action().to_string(),
+            created_ms: request.requested_at,
+            expires_ms: i64::MAX,
+            state: crate::services::handsoff::allow::ItemState::Pending,
+            decided_ms: None,
+            remember: None,
+            answer: None,
+            fingerprint: String::new(),
+        });
+    }
+    items
+}
+
+/// GET /api/v1/handsoff/allow
+pub(super) async fn allow_list(State(state): State<AppState>) -> Json<Value> {
+    let mut groups = state.handsoff.inbox.groups().await;
+    for item in help_items(&state).await {
+        match groups.iter_mut().find(|group| group.kind == item.kind) {
+            Some(group) => {
+                group.items.push(item);
+                group.count += 1;
+            }
+            None => groups.push(crate::services::handsoff::allow::ItemGroup {
+                kind: item.kind,
+                count: 1,
+                summary: format!("1 request: {}", item.site.clone().unwrap_or_default()),
+                batchable: false,
+                items: vec![item],
+            }),
+        }
+    }
+    let needs_you: usize = groups.iter().map(|group| group.count).sum();
+    Json(json!({ "needsYou": needs_you, "groups": groups }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct BatchDecision {
+    ids: Vec<String>,
+    #[serde(flatten)]
+    decision: ItemDecision,
+}
+
+async fn decide_one(state: &AppState, id: &str, decision: &ItemDecision) -> Option<Value> {
+    if let Some(session) = id.strip_prefix(HELP_PREFIX) {
+        let resolved = state
+            .help
+            .resolve(
+                &SessionId::new(session.to_string()),
+                decision.answer.clone(),
+            )
+            .await;
+        return resolved.then(|| json!({"id": id, "resolved": true}));
+    }
+    let item = state.handsoff.inbox.decide(id, decision).await?;
+    // A remembered permission becomes a standing rule, so it shows on the ledger.
+    if item.kind == ItemKind::Permission && decision.action == DecisionAction::Approve {
+        let scope = match (decision.remember, &item.site, &item.errand) {
+            (Some(Remember::Site), Some(site), _) => Some(Scope::Site { site: site.clone() }),
+            (Some(Remember::Errand), _, Some(errand)) => Some(Scope::Errand {
+                errand: errand.clone(),
+            }),
+            (Some(Remember::Always), _, _) => Some(Scope::All),
+            _ => None,
+        };
+        if let Some(scope) = scope {
+            let rule = Rule {
+                id: format!("permission-{}", ulid::Ulid::new()),
+                scope,
+                action: RuleAction::Kind(ActionKind::Navigate),
+                effect: Effect::Allow,
+                label: format!("{} (allowed, remembered)", item.headline),
+                source: RuleSource::Remembered,
+                created_ms: now_ms(),
+                expires_ms: None,
+            };
+            if let Err(error) = state.handsoff.rules.upsert(rule).await {
+                tracing::warn!(%error, "could not remember a permission");
+            }
+        }
+    }
+    // A new answer goes to the answer bank so the question is never asked again.
+    if item.kind == ItemKind::Answer
+        && let Some(answer) = &item.answer
+    {
+        state.handsoff.remember_answer(&item.headline, answer).await;
+    }
+    let mut record = AuditRecord::new(
+        AuditEvent::ItemDecided,
+        format!("{} ({:?})", item.headline, decision.action),
+        "person",
+    );
+    record.site = item.site.clone();
+    record.errand = item.errand.clone();
+    record.item = Some(item.id.clone());
+    state.handsoff.audit.record(&record);
+    Some(serde_json::to_value(&item).unwrap_or(Value::Null))
+}
+
+/// POST /api/v1/handsoff/allow/{id}
+pub(super) async fn allow_decide(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(decision): Json<ItemDecision>,
+) -> Result<Json<Value>, StatusCode> {
+    decide_one(&state, &id, &decision)
+        .await
+        .map(Json)
+        .ok_or(StatusCode::NOT_FOUND)
+}
+
+/// POST /api/v1/handsoff/allow/batch: "Approve all 5". Checks and sign-ins are refused here,
+/// because a person has to do those one by one.
+pub(super) async fn allow_batch(
+    State(state): State<AppState>,
+    Json(batch): Json<BatchDecision>,
+) -> Json<Value> {
+    let mut decided = Vec::new();
+    for id in &batch.ids {
+        if let Some(item) = state.handsoff.inbox.get(id).await
+            && item.kind.needs_hands()
+            && batch.decision.action == DecisionAction::Approve
+        {
+            continue;
+        }
+        if let Some(value) = decide_one(&state, id, &batch.decision).await {
+            decided.push(value);
+        }
+    }
+    Json(json!({ "decided": decided }))
+}
+
+/// GET /api/v1/handsoff/events: re-read the inbox and mission control when this fires.
+pub(super) async fn events(
+    State(state): State<AppState>,
+) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+    let changes = state.handsoff.inbox.subscribe();
+    let stream = futures_util::stream::unfold((changes, true), |(mut changes, first)| async move {
+        if !first && changes.changed().await.is_err() {
+            return None;
+        }
+        let version = *changes.borrow_and_update();
+        let event = Event::default()
+            .event("allow")
+            .data(json!({ "version": version }).to_string());
+        Some((Ok(event), (changes, false)))
+    });
+    Sse::new(stream).keep_alive(KeepAlive::default())
+}
+
+/// GET /api/v1/handsoff/mission: one card per errand, plus the inbox count for the header.
+pub(super) async fn mission(State(state): State<AppState>) -> Json<Value> {
+    let items = state.handsoff.inbox.items().await;
+    let cards = state.handsoff.mission.cards(&items).await;
+    let help = help_items(&state).await.len();
+    Json(json!({
+        "needsYou": state.handsoff.inbox.needs_you_count().await + help,
+        "errands": cards,
+        "claims": state.handsoff.mission.claims().await,
+    }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct ErrandAction {
+    action: String,
+    #[serde(default)]
+    redirect: Option<String>,
+    #[serde(default)]
+    max_actions: Option<u32>,
+    #[serde(default)]
+    max_minutes: Option<u32>,
+}
+
+/// POST /api/v1/handsoff/errands/{id}: pause, resume, stop, redirect, or change the budget.
+pub(super) async fn errand_action(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<ErrandAction>,
+) -> Result<Json<Value>, StatusCode> {
+    let errand = state
+        .handsoff
+        .mission
+        .update(&id, |errand| match body.action.as_str() {
+            "pause" => errand.paused = true,
+            "resume" => {
+                errand.paused = false;
+                errand.stopped_reason = None;
+            }
+            "stop" => errand.stopped_reason = Some("Stopped by you".into()),
+            "redirect" => errand.redirect = body.redirect.clone(),
+            "budget" => {
+                if let Some(max) = body.max_actions {
+                    errand.budget.max_actions = max;
+                }
+                if let Some(max) = body.max_minutes {
+                    errand.budget.max_minutes = max;
+                }
+            }
+            _ => {}
+        })
+        .await
+        .ok_or(StatusCode::NOT_FOUND)?;
+    Ok(Json(serde_json::to_value(errand).unwrap_or(Value::Null)))
+}
+
+/// POST /api/v1/handsoff/stop-all: the one button that stops every agent.
+pub(super) async fn stop_all(State(state): State<AppState>) -> Json<Value> {
+    let stopped = state.handsoff.mission.stop_all("Stopped by you").await;
+    Json(json!({ "stopped": stopped }))
+}
+
+/// GET /api/v1/handsoff/rules
+pub(super) async fn rules(State(state): State<AppState>) -> Json<Value> {
+    let kinds: Vec<Value> = ActionKind::ALL
+        .iter()
+        .map(|kind| json!({"kind": kind, "label": kind.label(), "irreversible": kind.irreversible()}))
+        .collect();
+    Json(json!({ "rules": state.handsoff.rules.list().await, "kinds": kinds }))
+}
+
+/// POST /api/v1/handsoff/rules: add or replace a rule. The person's own rules are always
+/// `source: person`, whatever the body says.
+pub(super) async fn upsert_rule(
+    State(state): State<AppState>,
+    Json(mut rule): Json<Rule>,
+) -> Result<Json<Value>, StatusCode> {
+    if rule.id.trim().is_empty() {
+        rule.id = format!("rule-{}", ulid::Ulid::new());
+    }
+    if rule.source != RuleSource::Default {
+        rule.source = RuleSource::Person;
+    }
+    if rule.created_ms == 0 {
+        rule.created_ms = now_ms();
+    }
+    state
+        .handsoff
+        .rules
+        .upsert(rule.clone())
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    state.handsoff.audit.record(&AuditRecord::new(
+        AuditEvent::RuleChanged,
+        format!("Rule set: {}", rule.label),
+        "person",
+    ));
+    Ok(Json(serde_json::to_value(rule).unwrap_or(Value::Null)))
+}
+
+/// DELETE /api/v1/handsoff/rules/{id}: revoke in one click.
+pub(super) async fn delete_rule(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, StatusCode> {
+    let removed = state
+        .handsoff
+        .rules
+        .remove(&id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if !removed {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    state.handsoff.audit.record(&AuditRecord::new(
+        AuditEvent::RuleChanged,
+        format!("Rule revoked: {id}"),
+        "person",
+    ));
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub(super) struct AuditQuery {
+    limit: Option<usize>,
+}
+
+/// GET /api/v1/handsoff/audit
+pub(super) async fn audit(
+    State(state): State<AppState>,
+    Query(query): Query<AuditQuery>,
+) -> Json<Value> {
+    let limit = query.limit.unwrap_or(200).min(2000);
+    Json(json!({ "records": state.handsoff.audit.recent(limit) }))
+}
+
+/// GET /api/v1/handsoff/profile: the whole vault, for the cockpit's Profile screen.
+pub(super) async fn profile(State(state): State<AppState>) -> Json<Value> {
+    Json(serde_json::to_value(state.handsoff.profile.vault().await).unwrap_or(Value::Null))
+}
+
+/// PUT /api/v1/handsoff/profile
+pub(super) async fn put_profile(
+    State(state): State<AppState>,
+    Json(vault): Json<crate::services::handsoff::profile::Vault>,
+) -> Result<Json<Value>, StatusCode> {
+    state
+        .handsoff
+        .profile
+        .replace(vault)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(Json(json!({"saved": true})))
+}

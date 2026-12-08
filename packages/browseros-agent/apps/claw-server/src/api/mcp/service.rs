@@ -345,6 +345,10 @@ impl ClawMcpService {
             local.push(self.request_help_tool.clone());
             local.push(self.await_help_tool.clone());
         }
+        // Juno: structured status, the Allow inbox, the shared ledger. Local installs only.
+        if !mode.is_hosted() {
+            local.extend(crate::services::handsoff::tools::tools());
+        }
         tools.extend(
             local
                 .into_iter()
@@ -1456,6 +1460,9 @@ impl ServerHandler for ClawMcpService {
         if name == NAME_SESSION_TOOL_NAME {
             return Some(session_handle::offer(self.name_session_tool.clone()));
         }
+        if let Some(tool) = crate::services::handsoff::tools::tool(name) {
+            return Some(session_handle::offer(tool));
+        }
         if name == SAVE_SKILL_TOOL_NAME {
             return Some(session_handle::offer(self.save_skill_offer()));
         }
@@ -1499,6 +1506,7 @@ impl ServerHandler for ClawMcpService {
         let is_mark_skill_run = request.name == MARK_SKILL_RUN_TOOL_NAME;
         let is_request_help = request.name == REQUEST_HELP_TOOL_NAME;
         let is_await_help = request.name == AWAIT_HELP_TOOL_NAME;
+        let is_handsoff = crate::services::handsoff::tools::is_tool(&request.name);
         let is_run_skill = request.name == RUN_SKILL_TOOL_NAME && self.ultrafast();
         // Routed on a desktop server with a worker even when the plan has lapsed, so a cached
         // caller is handed back to run rather than told the tool does not exist.
@@ -1513,6 +1521,7 @@ impl ServerHandler for ClawMcpService {
             && !is_mark_skill_run
             && !is_request_help
             && !is_await_help
+            && !is_handsoff
             && !is_run_skill
             && !is_pursue
             && !is_solve_captcha
@@ -1623,6 +1632,15 @@ impl ServerHandler for ClawMcpService {
             Ok(self
                 .call_request_human_help(&started, &raw_args, context.ct.clone())
                 .await)
+        } else if is_handsoff {
+            Ok(crate::services::handsoff::tools::call(
+                &self.state.handsoff,
+                started.session.id().as_str(),
+                &started.agent_label,
+                &request.name,
+                &raw_args,
+            )
+            .await)
         } else if is_await_help {
             Ok(self
                 .call_await_human_help(&started, context.ct.clone())
@@ -3677,6 +3695,11 @@ mod tests {
         expected.push(MARK_SKILL_RUN_TOOL_NAME.to_string());
         expected.push(REQUEST_HELP_TOOL_NAME.to_string());
         expected.push(AWAIT_HELP_TOOL_NAME.to_string());
+        expected.extend(
+            crate::services::handsoff::tools::tools()
+                .into_iter()
+                .map(|tool| tool.name.to_string()),
+        );
         assert_eq!(names, expected);
         assert!(names.contains(&"run".to_string()));
         assert!(names.contains(&"name_session".to_string()));
@@ -3895,6 +3918,11 @@ mod tests {
         expected.push(NAME_SESSION_TOOL_NAME.to_string());
         expected.push(SAVE_SKILL_TOOL_NAME.to_string());
         expected.push(MARK_SKILL_RUN_TOOL_NAME.to_string());
+        expected.extend(
+            crate::services::handsoff::tools::tools()
+                .into_iter()
+                .map(|tool| tool.name.to_string()),
+        );
         for declare_agent_name in [false, true] {
             assert_eq!(tool_names(&service, declare_agent_name), expected);
         }

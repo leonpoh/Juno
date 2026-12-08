@@ -1,0 +1,282 @@
+//! Juno's consent gate, wired into dispatch and the script bridge.
+//!
+//! Builds a [`GateRequest`] from a live MCP tool call (or a primitive inside a `run` script),
+//! reading the target element's role and name and the page's controls from the last snapshot,
+//! and hands it to `services::handsoff::gate::evaluate`. See that module for the rules.
+
+use crate::{
+    api::mcp::{
+        dispatch::{ToolCall, ToolGuard, extract_page_id},
+        effects::handsoff_checks,
+    },
+    services::handsoff::{
+        Handsoff,
+        classify::{ActionInput, PageControl},
+        gate::{GATE_WAIT, GATED_TOOLS, GateOutcome, GateRequest, evaluate},
+    },
+};
+use browseros_core::{BrowserSession, PageId, Ref};
+use browseros_mcp::ToolResult;
+use futures_util::future::BoxFuture;
+use serde_json::{Value, json};
+use std::time::Duration;
+
+/// Clickable controls on the page, from the last snapshot: what an opaque call could press.
+async fn page_controls(browser: &BrowserSession, page: u32) -> Vec<PageControl> {
+    browser
+        .observe(PageId(page))
+        .await
+        .last_refs()
+        .await
+        .entries_in_order()
+        .into_iter()
+        .filter(|entry| !entry.name.trim().is_empty())
+        .map(|entry| PageControl {
+            role: entry.role.clone(),
+            name: entry.name.clone(),
+        })
+        .collect()
+}
+
+async fn ref_control(browser: &BrowserSession, page: u32, ref_id: &str) -> Option<PageControl> {
+    let refs = browser.observe(PageId(page)).await.last_refs().await;
+    refs.get(&Ref(ref_id.to_string())).map(|entry| PageControl {
+        role: entry.role.clone(),
+        name: entry.name.clone(),
+    })
+}
+
+/// Field names that must never appear with their value on a card.
+fn masked(label: &str) -> bool {
+    let label = label.to_ascii_lowercase();
+    [
+        "password",
+        "passcode",
+        "card",
+        "cvv",
+        "cvc",
+        "security code",
+        "one-time",
+        "otp",
+        "pin",
+    ]
+    .iter()
+    .any(|word| label.contains(word))
+}
+
+/// Remembers values the agent fills, so the approval card for the submit can show them.
+async fn note_fills(
+    handsoff: &Handsoff,
+    browser: &BrowserSession,
+    page: u32,
+    url: &str,
+    fields: &[(String, String)],
+) {
+    for (ref_id, value) in fields {
+        let label = ref_control(browser, page, ref_id)
+            .await
+            .map(|control| control.name)
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| ref_id.clone());
+        let value = if masked(&label) {
+            "••••".to_string()
+        } else {
+            value.clone()
+        };
+        handsoff.note_fill(page, url, label, value).await;
+    }
+}
+
+fn str_arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
+    args.get(key).and_then(Value::as_str)
+}
+
+/// The dispatch guard. Builds a [`GateRequest`] from an MCP tool call and maps the outcome to the
+/// agent's result: a refusal is an error, a hold is a normal result carrying the request id.
+pub fn guard(call: &ToolCall) -> BoxFuture<'_, Option<ToolResult>> {
+    Box::pin(async move {
+        let tool = call.tool().name;
+        if !GATED_TOOLS.contains(&tool) {
+            return None;
+        }
+        let args = &call.raw_args;
+        // `tabs` only changes a page when it opens one at an address.
+        if tool == "tabs" && str_arg(args, "url").is_none() {
+            return None;
+        }
+        let handsoff = &call.state.handsoff;
+        let page = extract_page_id(call);
+        // A page waiting on a check holds every change to it until the person clears the check.
+        if let Some(page) = page
+            && let Some(waiting) = handsoff_checks::hold_while_waiting(call, page, GATE_WAIT).await
+        {
+            return Some(waiting);
+        }
+        let info = call.page_snapshot.as_ref();
+        let url = info.map(|info| info.url.clone());
+        let browser = call.browser_session.as_deref();
+        let mut input = ActionInput {
+            tool: tool.to_string(),
+            act_kind: str_arg(args, "kind").map(str::to_string),
+            key: str_arg(args, "key").map(str::to_string),
+            ..ActionInput::default()
+        };
+        if let (Some(browser), Some(page)) = (browser, page) {
+            if let Some(ref_id) = str_arg(args, "ref") {
+                input.target = ref_control(browser, page, ref_id).await;
+            }
+            if tool == "evaluate_in_page" {
+                input.script = Some(args.to_string());
+            }
+            let opaque = matches!(tool, "evaluate_in_page")
+                || matches!(
+                    input.act_kind.as_deref(),
+                    Some("press" | "click_at" | "type_at")
+                )
+                || input.target.is_none();
+            if opaque {
+                input.page_controls = page_controls(browser, page).await;
+            }
+            // Fill values are remembered for the card, whatever the rules say about filling.
+            if input.act_kind.as_deref() == Some("fill")
+                && let Some(url) = url.as_deref()
+            {
+                let mut fields = Vec::new();
+                if let (Some(r), Some(v)) = (str_arg(args, "ref"), str_arg(args, "value")) {
+                    fields.push((r.to_string(), v.to_string()));
+                }
+                if let Some(list) = args.get("fields").and_then(Value::as_array) {
+                    for field in list {
+                        if let (Some(r), Some(v)) = (str_arg(field, "ref"), str_arg(field, "value"))
+                        {
+                            fields.push((r.to_string(), v.to_string()));
+                        }
+                    }
+                }
+                note_fills(handsoff, browser, page, url, &fields).await;
+            }
+        }
+        let identity = call.identity.as_ref();
+        let request = GateRequest {
+            session: call.session_id.to_string(),
+            agent: identity.map_or_else(|| "agent".to_string(), |id| id.agent_label.clone()),
+            input,
+            page,
+            url,
+            target_url: str_arg(args, "url").map(str::to_string),
+            title: info.map(|info| info.title.clone()),
+            tab_id: info.map(|info| info.tab_id.0),
+            call_key: format!("{tool}:{args}"),
+        };
+        match evaluate(handsoff, request, GATE_WAIT).await {
+            GateOutcome::Proceed => None,
+            GateOutcome::Refuse(message) => Some(ToolResult::error(message)),
+            GateOutcome::Hold { item_id, message } => Some(ToolResult::text(
+                message,
+                Some(json!({"status": "awaiting_approval", "requestId": item_id})),
+            )),
+        }
+    })
+}
+
+const _: ToolGuard = guard;
+
+/// The same gate for one primitive inside a `run` script. A held primitive throws in the script
+/// (scripts cannot pause mid-way); the message tells the agent to re-run once approved, and the
+/// re-run's identical primitive finds the approval.
+pub async fn gate_primitive(
+    call: &ToolCall,
+    method: &str,
+    args: &[Value],
+    page: Option<u32>,
+) -> Result<(), String> {
+    let handsoff = &call.state.handsoff;
+    let browser = call.browser_session.as_deref();
+    let mut input = ActionInput {
+        tool: method.to_string(),
+        ..ActionInput::default()
+    };
+    let mut target_url = None;
+    // Tool primitives (`tool:act`) carry their arguments as an object.
+    let tool_args = args.iter().find(|arg| arg.is_object());
+    match method {
+        "input.click" | "input.fill" | "input.selectOption" | "input.hover" => {
+            input.act_kind = Some(method.trim_start_matches("input.").to_string());
+            if input.act_kind.as_deref() == Some("selectOption") {
+                input.act_kind = Some("select".into());
+            }
+            if let (Some(browser), Some(page), Some(ref_id)) =
+                (browser, page, args.get(1).and_then(Value::as_str))
+            {
+                input.target = ref_control(browser, page, ref_id).await;
+            }
+        }
+        "input.press" => {
+            input.act_kind = Some("press".into());
+            input.key = args.get(1).and_then(Value::as_str).map(str::to_string);
+        }
+        "input.type" | "input.insertText" => input.act_kind = Some("type".into()),
+        "nav.goto" => target_url = args.get(1).and_then(Value::as_str).map(str::to_string),
+        _ => {
+            if let Some(tool_args) = tool_args {
+                input.act_kind = str_arg(tool_args, "kind").map(str::to_string);
+                input.key = str_arg(tool_args, "key").map(str::to_string);
+                target_url = str_arg(tool_args, "url").map(str::to_string);
+                if let (Some(browser), Some(page), Some(ref_id)) =
+                    (browser, page, str_arg(tool_args, "ref"))
+                {
+                    input.target = ref_control(browser, page, ref_id).await;
+                }
+                if method == "tool:evaluate_in_page" {
+                    input.script = Some(tool_args.to_string());
+                }
+            }
+            if method == "cdp:Runtime.evaluate" || method == "cdp:Runtime.callFunctionOn" {
+                input.script = Some(Value::Array(args.to_vec()).to_string());
+            }
+        }
+    }
+    // Only page-changing primitives are gated; reads pass straight through.
+    let reads = method.starts_with("observe.")
+        || method.starts_with("pages.")
+        || matches!(
+            method,
+            "tool:snapshot"
+                | "tool:read"
+                | "tool:grep"
+                | "tool:screenshot"
+                | "tool:wait"
+                | "tool:diff"
+        );
+    if reads {
+        return Ok(());
+    }
+    let info = match (browser, page) {
+        (Some(browser), Some(page)) => browser.pages.get_info(PageId(page)).await,
+        _ => None,
+    };
+    if let (Some(browser), Some(page)) = (browser, page)
+        && input.target.is_none()
+    {
+        input.page_controls = page_controls(browser, page).await;
+    }
+    let identity = call.identity.as_ref();
+    let request = GateRequest {
+        session: call.session_id.to_string(),
+        agent: identity.map_or_else(|| "agent".to_string(), |id| id.agent_label.clone()),
+        input,
+        page,
+        url: info.as_ref().map(|info| info.url.clone()),
+        target_url,
+        title: info.as_ref().map(|info| info.title.clone()),
+        tab_id: info.as_ref().map(|info| info.tab_id.0),
+        call_key: format!("{method}:{}", Value::Array(args.to_vec())),
+    };
+    match evaluate(handsoff, request, Duration::ZERO).await {
+        GateOutcome::Proceed => Ok(()),
+        GateOutcome::Refuse(message) => Err(message),
+        GateOutcome::Hold { message, .. } => Err(format!(
+            "{message} This step was inside a script: once approved, run the same script again."
+        )),
+    }
+}

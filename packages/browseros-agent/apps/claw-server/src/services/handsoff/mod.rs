@@ -1,0 +1,118 @@
+//! Juno's hands-off layer on top of BrowserOS: the consent gate, the Allow inbox and the
+//! services the cockpit screens read.
+//!
+//! ```text
+//!  agent ──MCP──► dispatch ─► guards ─► [handsoff::gate] ─► execute ─► effects ─► [handsoff::checks]
+//!                                         │ ask: hold + Allow item     │ check page / 403 / 429:
+//!                                         │ never: refuse with rule    │   Allow item, agent waits
+//!                                         ▼                            ▼
+//!                                  AllowInbox ◄──── HTTP /api/v1/handsoff/* ◄──── cockpit screens
+//!                                         │ remembered choices
+//!                                         ▼
+//!                                    RuleStore (rules.json)      ConsentAudit (consent-audit.jsonl)
+//! ```
+//!
+//! Scripts (`run`) reach the same gate through `ScriptInnerCallHook::gate_primitive`, so there is
+//! no path to a page-changing step that skips the rules.
+//!
+//! Layout: this service holds the decisions and state; `api/mcp/guards/handsoff_gate.rs`,
+//! `api/mcp/effects/handsoff_checks.rs` and `api/http/handsoff.rs` are the thin glue into
+//! BrowserOS's dispatch pipeline and the cockpit API.
+
+pub mod allow;
+pub mod audit;
+#[allow(clippy::too_many_arguments)]
+pub mod checks;
+pub mod classify;
+pub mod gate;
+pub mod mission;
+pub mod profile;
+pub mod rules;
+pub mod store;
+pub mod tools;
+
+use allow::AllowInbox;
+use audit::ConsentAudit;
+use mission::Mission;
+use profile::ProfileStore;
+use rules::RuleStore;
+use std::{collections::HashMap, path::Path};
+use store::JsonStore;
+use tokio::sync::Mutex;
+
+/// Values an agent filled on a page, remembered so an approval card can show "the values that
+/// matter" when the same page is submitted. Keyed by page id; cleared when the page's URL changes.
+#[derive(Clone, Debug, Default)]
+pub struct PageFills {
+    pub url: String,
+    pub values: Vec<allow::LabelledValue>,
+}
+
+pub struct Handsoff {
+    pub store: JsonStore,
+    pub rules: RuleStore,
+    pub inbox: AllowInbox,
+    pub audit: ConsentAudit,
+    pub mission: Mission,
+    pub profile: ProfileStore,
+    fills: Mutex<HashMap<u32, PageFills>>,
+}
+
+impl Handsoff {
+    #[must_use]
+    pub fn open(root: &Path) -> Self {
+        Self::with_store(JsonStore::new(root))
+    }
+
+    #[must_use]
+    pub fn with_store(store: JsonStore) -> Self {
+        Self {
+            rules: RuleStore::open(store.clone()),
+            inbox: AllowInbox::new(),
+            audit: ConsentAudit::new(store.clone()),
+            mission: Mission::open(store.clone()),
+            profile: ProfileStore::open(store.clone()),
+            store,
+            fills: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// The errand an agent session works for, so errand-scoped rules and budgets apply. Agents
+    /// join an errand through their structured status reports.
+    pub async fn errand_for_session(&self, session: &str) -> Option<String> {
+        self.mission
+            .errand_of_session(session)
+            .await
+            .map(|errand| errand.id)
+    }
+
+    /// Saves an answer the person gave in the Allow inbox, so the question is never asked again.
+    pub async fn remember_answer(&self, question: &str, answer: &str) {
+        if let Err(error) = self.profile.save_answer(question, answer).await {
+            tracing::warn!(%error, "could not save an answer to the answer bank");
+        }
+    }
+
+    pub async fn note_fill(&self, page: u32, url: &str, label: String, value: String) {
+        let mut fills = self.fills.lock().await;
+        let entry = fills.entry(page).or_default();
+        if entry.url != url {
+            *entry = PageFills {
+                url: url.to_string(),
+                values: Vec::new(),
+            };
+        }
+        entry.values.retain(|existing| existing.label != label);
+        entry.values.push(allow::LabelledValue { label, value });
+    }
+
+    pub async fn fills_for(&self, page: u32, url: &str) -> Vec<allow::LabelledValue> {
+        self.fills
+            .lock()
+            .await
+            .get(&page)
+            .filter(|fills| fills.url == url)
+            .map(|fills| fills.values.clone())
+            .unwrap_or_default()
+    }
+}
