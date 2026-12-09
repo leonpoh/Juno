@@ -21,6 +21,9 @@ import {
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { MessageResponse } from '@/components/ai-elements/message'
 import { cn } from '@/lib/utils'
+import { useAllowInbox } from '@/modules/handsoff/handsoff.api'
+import { byLane } from '@/modules/handsoff/handsoff.helpers'
+import { ItemCard } from '@/screens/handsoff/Inbox'
 
 const CHAT_URL = 'http://127.0.0.1:9211'
 const OPEN_KEY = 'juno.chat.open'
@@ -33,15 +36,16 @@ interface ChatItem {
 }
 
 type ChatEvent =
-  | { type: 'state'; items: ChatItem[]; busy: boolean }
+  | { type: 'state'; items: ChatItem[]; busy: boolean; startedMs: number }
   | { type: 'item'; item: ChatItem }
   | { type: 'busy'; busy: boolean }
-  | { type: 'reset' }
+  | { type: 'reset'; startedMs: number }
 
 function useChat() {
   const [items, setItems] = useState<ChatItem[]>([])
   const [busy, setBusy] = useState(false)
   const [connected, setConnected] = useState(false)
+  const [startedMs, setStartedMs] = useState(() => Date.now())
 
   useEffect(() => {
     const source = new EventSource(`${CHAT_URL}/chat/events`)
@@ -52,6 +56,7 @@ function useChat() {
       if (event.type === 'state') {
         setItems(event.items)
         setBusy(event.busy)
+        setStartedMs(event.startedMs)
       } else if (event.type === 'item') {
         setItems((current) => {
           const at = current.findIndex((item) => item.id === event.item.id)
@@ -64,6 +69,7 @@ function useChat() {
         setBusy(event.busy)
       } else if (event.type === 'reset') {
         setItems([])
+        setStartedMs(event.startedMs)
       }
     }
     return () => source.close()
@@ -80,6 +86,7 @@ function useChat() {
     items,
     busy,
     connected,
+    startedMs,
     send: (text: string) => post('/chat/prompt', { text }),
     stop: () => post('/chat/cancel'),
     fresh: () => post('/chat/new'),
@@ -174,6 +181,7 @@ export function ChatPanel() {
         ) : (
           chat.items.map((item) => <Bubble key={item.id} item={item} />)
         )}
+        <AsksInChat sinceMs={chat.startedMs} />
         {chat.busy && (
           <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
             <LoaderCircle
@@ -272,5 +280,29 @@ function Bubble({ item }: { item: ChatItem }) {
     <div className="mr-2 text-[14px] text-ink leading-relaxed [&_ol]:pl-5 [&_table]:text-[13px] [&_ul]:pl-5">
       <MessageResponse>{item.text}</MessageResponse>
     </div>
+  )
+}
+
+/**
+ * What the agents need from the person since this chat started, with the same buttons as the
+ * Inbox (Approve, Show me, Decline…), so it can be answered without leaving the chat.
+ */
+function AsksInChat({ sinceMs }: { sinceMs: number }) {
+  const inbox = useAllowInbox()
+  const pending = (inbox.data?.groups ?? [])
+    .flatMap((group) => group.items)
+    .filter((item) => item.state === 'pending' && item.createdMs >= sinceMs)
+  const lanes = byLane(pending)
+  const asks = [...lanes.approve, ...lanes.do, ...lanes.answer]
+  if (asks.length === 0) return null
+  return (
+    <section aria-label="Needs you" className="space-y-2">
+      <p className="font-semibold text-[12px] text-amber-ink uppercase tracking-[0.06em]">
+        Needs you
+      </p>
+      {asks.map((item) => (
+        <ItemCard key={item.id} item={item} compact />
+      ))}
+    </section>
   )
 }

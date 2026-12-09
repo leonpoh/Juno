@@ -9,6 +9,7 @@ import {
   AnimatedSidebarProvider,
 } from '@/components/motion/animated-sidebar'
 import { ChatPanel } from '@/components/chat/ChatPanel'
+import { ConnectClaude } from '@/components/chat/ConnectClaude'
 import { ToastHost } from '@/modules/toast/ToastHost'
 import { AppSidebar } from './AppSidebar'
 import { SIDEBAR_WIDTH } from './layout.constants'
@@ -33,6 +34,7 @@ export function AppLayout() {
         <PageTransition />
       </AnimatedSidebarInset>
       <ChatPanel />
+      <ConnectClaude />
       <ToastHost />
     </AnimatedSidebarProvider>
   )
