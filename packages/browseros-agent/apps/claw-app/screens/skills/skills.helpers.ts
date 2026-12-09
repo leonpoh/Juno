@@ -489,7 +489,7 @@ export function chosenLine(
     const who = choice.client ? ` with ${choice.client}` : ''
     return `You chose this in chat${who} ${day}`
   }
-  return `You chose this in BrowserOS ${day}`
+  return `You chose this in Juno ${day}`
 }
 
 /** What a skill card says under its phrase: a choice to make, or its speed and runs. */

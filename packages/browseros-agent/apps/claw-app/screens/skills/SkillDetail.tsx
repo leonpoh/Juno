@@ -131,7 +131,7 @@ export function SkillDetail() {
             <TriangleAlert className="size-5" />
           </span>
           <span className="text-[14.5px] text-ink-2">
-            It may have been deleted, or BrowserOS isn’t running. Your other
+            It may have been deleted, or Juno isn’t running. Your other
             skills are in the list.
           </span>
         </Card>

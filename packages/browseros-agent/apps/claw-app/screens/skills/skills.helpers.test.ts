@@ -439,7 +439,7 @@ describe('chosenLine', () => {
     ).toBe('You chose this in chat with Claude Code today')
     expect(
       chosenLine(writeRuns({ chosen: true, via: 'app', chosenAt: now }), now),
-    ).toBe('You chose this in BrowserOS today')
+    ).toBe('You chose this in Juno today')
     expect(chosenLine(writeRuns({}), now)).toBeNull()
   })
 })

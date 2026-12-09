@@ -16,7 +16,7 @@ export const MCPB_FILENAME = EXTENSION_DOWNLOAD_URL.slice(
 )
 
 export const COWORK_REQUIREMENT_LINE =
-  'To use BrowserOS neo with Claude Cowork, you need to install this extension.'
+  'To use Juno with Claude Cowork, you need to install this extension.'
 
 /**
  * Screenshots live in the `browserclaw` R2 bucket rather than the extension
@@ -64,7 +64,7 @@ export const INSTALL_STEPS: readonly InstallStep[] = [
     id: 'download',
     title: 'Download',
     kind: 'download',
-    body: `Download the BrowserOS neo extension. It saves to your Downloads folder as ${MCPB_FILENAME}.`,
+    body: `Download the Juno extension. It saves to your Downloads folder as ${MCPB_FILENAME}.`,
   },
   {
     id: 'install-extension',
@@ -87,10 +87,10 @@ export const INSTALL_STEPS: readonly InstallStep[] = [
   {
     id: 'confirm-install',
     title: 'Click Install',
-    body: 'Claude shows the BrowserOS neo extension details. Click Install to finish — Claude can now drive BrowserOS neo.',
+    body: 'Claude shows the Juno extension details. Click Install to finish — Claude can now drive Juno.',
     image: {
       src: `${IMAGE_BASE}/step-confirm-install.webp`,
-      alt: "Claude Desktop's BrowserOS neo extension details sheet with the Install button in the top right",
+      alt: "Claude Desktop's Juno extension details sheet with the Install button in the top right",
     },
   },
 ]
@@ -139,7 +139,7 @@ export const MANUAL_SETUP_STEPS: readonly ManualSetupStep[] = [
     id: 'add-mcp',
     title: 'Add neo to your agent',
     body: `In your agent’s MCP settings, add a server named ${MCP_SERVER_NAME} with this address. Where that setting lives depends on the agent.`,
-    note: 'The address only works on this computer, and its port can change between BrowserOS versions, so copy it from here.',
+    note: 'The address only works on this computer, and its port can change between Juno versions, so copy it from here.',
   },
   {
     id: 'install-skill',
