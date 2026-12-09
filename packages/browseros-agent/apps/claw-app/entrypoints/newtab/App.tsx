@@ -14,7 +14,7 @@ import { Inbox } from '@/screens/handsoff/Inbox'
 import { JobReview } from '@/screens/handsoff/JobReview'
 import { Jobs } from '@/screens/handsoff/Jobs'
 import { Permissions } from '@/screens/handsoff/Permissions'
-import { Profile } from '@/screens/handsoff/Profile'
+import { VaultPage } from '@/screens/handsoff/Vault'
 import { Spending } from '@/screens/handsoff/Spending'
 import { Mcp } from '@/screens/mcp/Mcp'
 import { Pro } from '@/screens/pro/Pro'
@@ -44,7 +44,8 @@ export function App() {
           <Route path="/accounts" element={<Accounts />} />
           <Route path="/jobs" element={<Jobs />} />
           <Route path="/jobs/:jobKey" element={<JobReview />} />
-          <Route path="/profile" element={<Profile />} />
+          <Route path="/vault" element={<VaultPage />} />
+          <Route path="/profile" element={<Navigate to="/vault" replace />} />
           <Route path="/mcp" element={<Mcp />} />
           <Route
             path="/diagnostics"

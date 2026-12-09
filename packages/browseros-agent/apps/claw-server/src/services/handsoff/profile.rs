@@ -123,6 +123,172 @@ pub struct Vault {
     pub answers: BTreeMap<String, Answer>,
     /// "field|site" pairs the person allowed for per-site fields.
     pub site_grants: Vec<String>,
+    /// Where each field's value came from, when an agent saved it rather than the person.
+    pub sources: BTreeMap<String, Source>,
+    /// What agents saved lately, newest first, each with what it replaced so the person can undo it.
+    pub recent: Vec<Learned>,
+}
+
+/// Where a saved value came from.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Source {
+    /// Who saved it: the agent's name.
+    pub agent: String,
+    /// Where it was seen, in the agent's words ("your CV", "shop.com account page").
+    pub from: String,
+    pub site: Option<String>,
+    pub at_ms: i64,
+}
+
+/// One thing an agent saved on its own, shown in "New in your vault" until the person keeps or
+/// undoes it.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Learned {
+    pub id: String,
+    /// The field name, or "skills" / "workHistory" / "education".
+    pub field: String,
+    pub label: String,
+    /// What it reads as, for the card.
+    pub value: String,
+    /// The field's value before this, to undo to. `None`: it was empty.
+    pub previous: Option<String>,
+    pub source: Source,
+}
+
+/// What `learn` did with a value.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LearnOutcome {
+    /// Saved; the id undoes it.
+    Saved { id: String, replaced: bool },
+    /// The vault already had exactly this.
+    Known,
+    /// Sensitive: not saved; the agent must ask the person.
+    Sensitive,
+    /// Looks like a password, code or card number: never saved.
+    Secret,
+}
+
+/// A job or a school read from a CV.
+#[derive(Clone, Debug)]
+pub enum Entry {
+    Job(Job),
+    School(Education),
+}
+
+fn dates(start: &str, end: &str) -> String {
+    match (start.trim(), end.trim()) {
+        ("", "") => String::new(),
+        (start, "") => format!(" ({start})"),
+        (start, end) => format!(" ({start} to {end})"),
+    }
+}
+
+/// Most entries "New in your vault" keeps.
+const RECENT_LIMIT: usize = 50;
+
+/// A camelCase key from a field name or label, matching a standard field case-insensitively:
+/// "Home address" -> "homeAddress", "EMAIL" -> "email".
+#[must_use]
+pub fn field_key(name: &str) -> String {
+    let name = name.trim();
+    if !name.is_empty()
+        && name.chars().all(char::is_alphanumeric)
+        && name.chars().any(char::is_lowercase)
+    {
+        let mut chars = name.chars();
+        let key: String = chars
+            .next()
+            .map(|c| c.to_lowercase().chain(chars).collect())
+            .unwrap_or_default();
+        let flat = key.to_lowercase();
+        return STANDARD_FIELDS
+            .iter()
+            .map(|(field, _)| *field)
+            .find(|field| field.to_lowercase() == flat)
+            .map_or(key, str::to_string);
+    }
+    let words: Vec<String> = name
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_lowercase)
+        .collect();
+    let mut key = String::new();
+    for (i, word) in words.iter().enumerate() {
+        if i == 0 {
+            key.push_str(word);
+        } else {
+            let mut chars = word.chars();
+            if let Some(first) = chars.next() {
+                key.extend(first.to_uppercase());
+                key.push_str(chars.as_str());
+            }
+        }
+    }
+    let flat = key.to_lowercase();
+    STANDARD_FIELDS
+        .iter()
+        .map(|(field, _)| *field)
+        .chain(["firstName", "lastName"])
+        .find(|field| field.to_lowercase() == flat)
+        .map_or(key, str::to_string)
+}
+
+/// Fields too sensitive to save without the person: identity numbers, money, health.
+#[must_use]
+pub fn is_sensitive(field: &str) -> bool {
+    let flat = field.to_lowercase();
+    [
+        "dateofbirth",
+        "birth",
+        "dob",
+        "nationalid",
+        "passport",
+        "nric",
+        "ssn",
+        "socialsecurity",
+        "taxid",
+        "taxnumber",
+        "licence",
+        "license",
+        "bank",
+        "iban",
+        "routing",
+        "sortcode",
+        "accountnumber",
+        "salary",
+        "income",
+        "health",
+        "medical",
+        "disability",
+        "religion",
+        "ethnicity",
+        "gender",
+        "sexual",
+        "criminal",
+    ]
+    .iter()
+    .any(|word| flat.contains(word))
+}
+
+/// Values that are secrets in any field: passwords, one-time codes, card numbers.
+#[must_use]
+pub fn looks_secret(field: &str, value: &str) -> bool {
+    let flat = field.to_lowercase();
+    if [
+        "password", "passcode", "pin", "otp", "code", "cvv", "cvc", "card", "secret", "token",
+    ]
+    .iter()
+    .any(|word| flat.contains(word))
+    {
+        return true;
+    }
+    let digits: String = value.chars().filter(char::is_ascii_digit).collect();
+    let mostly_digits = value
+        .chars()
+        .all(|c| c.is_ascii_digit() || c == ' ' || c == '-');
+    mostly_digits && (13..=19).contains(&digits.len())
 }
 
 /// What `juno_profile get` may hand out for one field on one site.
@@ -147,8 +313,29 @@ pub fn field_label(field: &str) -> String {
         "nationalId" => "ID number".into(),
         "linkedin" => "LinkedIn".into(),
         "github" => "GitHub".into(),
-        other => other.to_string(),
+        "workHistory" => "work history".into(),
+        // Any other camelCase key reads as words: "homeAddress" -> "home address".
+        other => {
+            let mut label = String::new();
+            for c in other.chars() {
+                if c.is_uppercase() && !label.is_empty() {
+                    label.push(' ');
+                }
+                label.extend(c.to_lowercase());
+            }
+            label
+        }
     }
+}
+
+/// The label with a capital first letter, for the Vault page.
+#[must_use]
+pub fn field_title(field: &str) -> String {
+    let label = field_label(field);
+    let mut chars = label.chars();
+    chars.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(chars).collect()
+    })
 }
 
 /// Lower-case words only, so "Are you willing to relocate?" and "willing to relocate" match.
@@ -296,6 +483,235 @@ impl ProfileStore {
         self.persist(&next)?;
         *vault = next;
         Ok(())
+    }
+
+    /// An agent saves a fact about the person it came across. Plain facts save straight away and
+    /// show in "New in your vault" with an undo; sensitive ones are refused (the agent asks the
+    /// person instead) and secrets are never saved.
+    pub async fn learn(
+        &self,
+        field: &str,
+        value: &str,
+        source: Source,
+    ) -> anyhow::Result<LearnOutcome> {
+        let value = value.trim();
+        anyhow::ensure!(!value.is_empty(), "nothing to save");
+        let key = field_key(field);
+        anyhow::ensure!(!key.is_empty(), "no field name");
+        if looks_secret(&key, value) {
+            return Ok(LearnOutcome::Secret);
+        }
+        if is_sensitive(&key) {
+            return Ok(LearnOutcome::Sensitive);
+        }
+        let mut outcome = LearnOutcome::Known;
+        self.update(|vault| {
+            let (previous, changed) = match key.as_str() {
+                "skills" => {
+                    let new: Vec<String> = value
+                        .split([',', ';', '\n'])
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .filter(|s| {
+                            !vault
+                                .profile
+                                .skills
+                                .iter()
+                                .any(|k| k.eq_ignore_ascii_case(s))
+                        })
+                        .map(str::to_string)
+                        .collect();
+                    let before = vault.profile.skills.join(", ");
+                    let changed = !new.is_empty();
+                    vault.profile.skills.extend(new);
+                    (Some(before).filter(|b| !b.is_empty()), changed)
+                }
+                _ => {
+                    let before = vault
+                        .profile
+                        .fields
+                        .get(&key)
+                        .cloned()
+                        .filter(|v| !v.trim().is_empty());
+                    let changed = before.as_deref() != Some(value);
+                    if changed {
+                        vault.profile.fields.insert(key.clone(), value.to_string());
+                        // A field the person never set a scope for: ask once per site.
+                        vault.scopes.entry(key.clone()).or_insert(Sharing::PerSite);
+                    }
+                    (before, changed)
+                }
+            };
+            if !changed {
+                return;
+            }
+            let id = format!("learned-{}-{}", now_ms(), vault.recent.len());
+            vault.sources.insert(key.clone(), source.clone());
+            vault.recent.insert(
+                0,
+                Learned {
+                    id: id.clone(),
+                    field: key.clone(),
+                    label: field_title(&key),
+                    value: value.to_string(),
+                    previous: previous.clone(),
+                    source: source.clone(),
+                },
+            );
+            vault.recent.truncate(RECENT_LIMIT);
+            outcome = LearnOutcome::Saved {
+                id,
+                replaced: previous.is_some(),
+            };
+        })
+        .await?;
+        Ok(outcome)
+    }
+
+    /// Saves a job or a school an agent read from the person's CV, unless it is already there.
+    pub async fn learn_entry(&self, entry: Entry, source: Source) -> anyhow::Result<LearnOutcome> {
+        let mut outcome = LearnOutcome::Known;
+        self.update(|vault| {
+            let (field, value) = match entry {
+                Entry::Job(job) => {
+                    let known = vault.profile.work_history.iter().any(|j| {
+                        j.company.eq_ignore_ascii_case(&job.company)
+                            && j.title.eq_ignore_ascii_case(&job.title)
+                    });
+                    if known || job.company.trim().is_empty() {
+                        return;
+                    }
+                    let value = format!(
+                        "{} at {}{}",
+                        job.title,
+                        job.company,
+                        dates(&job.start, &job.end)
+                    );
+                    vault.profile.work_history.push(job);
+                    ("workHistory", value)
+                }
+                Entry::School(school) => {
+                    let known = vault.profile.education.iter().any(|e| {
+                        e.school.eq_ignore_ascii_case(&school.school)
+                            && e.qualification.eq_ignore_ascii_case(&school.qualification)
+                    });
+                    if known || school.school.trim().is_empty() {
+                        return;
+                    }
+                    let value = format!(
+                        "{}{}{}",
+                        school.qualification,
+                        if school.qualification.is_empty() {
+                            ""
+                        } else {
+                            ", "
+                        },
+                        school.school
+                    );
+                    vault.profile.education.push(school);
+                    ("education", value)
+                }
+            };
+            let id = format!("learned-{}-{}", now_ms(), vault.recent.len());
+            vault.recent.insert(
+                0,
+                Learned {
+                    id: id.clone(),
+                    field: field.to_string(),
+                    label: field_title(field),
+                    value,
+                    previous: None,
+                    source,
+                },
+            );
+            vault.recent.truncate(RECENT_LIMIT);
+            outcome = LearnOutcome::Saved {
+                id,
+                replaced: false,
+            };
+        })
+        .await?;
+        Ok(outcome)
+    }
+
+    /// Undoes one thing an agent saved: the field goes back to what it was. Returns whether it
+    /// was found.
+    pub async fn undo(&self, id: &str) -> anyhow::Result<bool> {
+        let mut found = false;
+        self.update(|vault| {
+            let Some(at) = vault.recent.iter().position(|l| l.id == id) else {
+                return;
+            };
+            found = true;
+            let learned = vault.recent.remove(at);
+            match learned.field.as_str() {
+                "skills" => {
+                    let added: Vec<String> = learned
+                        .value
+                        .split([',', ';', '\n'])
+                        .map(|s| s.trim().to_lowercase())
+                        .collect();
+                    vault
+                        .profile
+                        .skills
+                        .retain(|s| !added.contains(&s.to_lowercase()));
+                }
+                "workHistory" => {
+                    if let Some(at) = vault.profile.work_history.iter().rposition(|j| {
+                        learned
+                            .value
+                            .starts_with(&format!("{} at {}", j.title, j.company))
+                    }) {
+                        vault.profile.work_history.remove(at);
+                    }
+                }
+                "education" => {
+                    if let Some(at) = vault
+                        .profile
+                        .education
+                        .iter()
+                        .rposition(|e| learned.value.ends_with(&e.school))
+                    {
+                        vault.profile.education.remove(at);
+                    }
+                }
+                field => {
+                    match &learned.previous {
+                        Some(previous) => {
+                            vault
+                                .profile
+                                .fields
+                                .insert(field.to_string(), previous.clone());
+                        }
+                        None => {
+                            vault.profile.fields.remove(field);
+                            // A detail the agent made up a name for goes away whole.
+                            if !STANDARD_FIELDS
+                                .iter()
+                                .any(|(standard, _)| *standard == field)
+                            {
+                                vault.scopes.remove(field);
+                            }
+                        }
+                    }
+                    vault.sources.remove(field);
+                }
+            }
+        })
+        .await?;
+        Ok(found)
+    }
+
+    /// The person is happy with what an agent saved: it leaves "New in your vault".
+    pub async fn keep(&self, id: &str) -> anyhow::Result<bool> {
+        let mut found = false;
+        self.update(|vault| {
+            let before = vault.recent.len();
+            vault.recent.retain(|l| l.id != id);
+            found = vault.recent.len() != before;
+        })
+        .await?;
+        Ok(found)
     }
 
     /// Applies the field's scope for this site.
@@ -541,6 +957,136 @@ mod tests {
             unbacked,
             vec![("Years of experience".to_string(), "12".to_string())]
         );
+        Ok(())
+    }
+
+    fn seen(from: &str) -> Source {
+        Source {
+            agent: "claude".into(),
+            from: from.into(),
+            site: None,
+            at_ms: 1,
+        }
+    }
+
+    #[test]
+    fn field_names_become_keys_and_labels() {
+        assert_eq!(field_key("EMAIL"), "email");
+        assert_eq!(field_key("Full name"), "fullName");
+        assert_eq!(field_key("Home address"), "homeAddress");
+        assert_eq!(field_key("shirtSize"), "shirtSize");
+        assert_eq!(field_title("homeAddress"), "Home address");
+        assert_eq!(field_title("fullName"), "Full name");
+        assert_eq!(field_title("linkedin"), "LinkedIn");
+    }
+
+    #[tokio::test]
+    async fn agents_save_plain_facts_and_the_person_can_undo_them() -> anyhow::Result<()> {
+        let (_dir, profile, json) = store();
+        profile
+            .update(|v| {
+                v.profile.fields.insert("phone".into(), "1111".into());
+            })
+            .await?;
+        let LearnOutcome::Saved { id, replaced } = profile
+            .learn("Phone", "+65 9000 0000", seen("acme.com account page"))
+            .await?
+        else {
+            anyhow::bail!("not saved");
+        };
+        assert!(replaced);
+        let first = profile.learn("Shirt size", "M", seen("your CV")).await?;
+        assert_eq!(
+            profile.learn("shirtSize", "M", seen("your CV")).await?,
+            LearnOutcome::Known
+        );
+        let vault = ProfileStore::open(json).vault().await;
+        assert_eq!(vault.profile.fields["phone"], "+65 9000 0000");
+        assert_eq!(vault.profile.fields["shirtSize"], "M");
+        assert_eq!(vault.scopes["shirtSize"], Sharing::PerSite);
+        assert_eq!(vault.sources["phone"].from, "acme.com account page");
+        assert_eq!(vault.recent.len(), 2);
+        assert!(profile.undo(&id).await?);
+        assert_eq!(profile.vault().await.profile.fields["phone"], "1111");
+        let LearnOutcome::Saved { id, .. } = first else {
+            anyhow::bail!("not saved")
+        };
+        assert!(profile.keep(&id).await?);
+        let vault = profile.vault().await;
+        assert!(vault.recent.is_empty());
+        assert_eq!(vault.profile.fields["shirtSize"], "M");
+        let LearnOutcome::Saved { id, .. } =
+            profile.learn("Locker number", "12", seen("x")).await?
+        else {
+            anyhow::bail!("not saved");
+        };
+        assert!(profile.undo(&id).await?);
+        let vault = profile.vault().await;
+        assert!(!vault.profile.fields.contains_key("lockerNumber"));
+        assert!(!vault.scopes.contains_key("lockerNumber"));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn sensitive_facts_and_secrets_are_not_saved() -> anyhow::Result<()> {
+        let (_dir, profile, _json) = store();
+        assert_eq!(
+            profile
+                .learn("passport number", "K1234567", seen("x"))
+                .await?,
+            LearnOutcome::Sensitive
+        );
+        assert_eq!(
+            profile
+                .learn("Date of birth", "1990-01-01", seen("x"))
+                .await?,
+            LearnOutcome::Sensitive
+        );
+        assert_eq!(
+            profile.learn("password", "hunter2", seen("x")).await?,
+            LearnOutcome::Secret
+        );
+        assert_eq!(
+            profile
+                .learn("note", "4242 4242 4242 4242", seen("x"))
+                .await?,
+            LearnOutcome::Secret
+        );
+        assert!(profile.vault().await.recent.is_empty());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn jobs_and_skills_from_a_cv_add_once_and_undo() -> anyhow::Result<()> {
+        let (_dir, profile, _json) = store();
+        let job = Job {
+            company: "Acme".into(),
+            title: "PM".into(),
+            start: "2021".into(),
+            ..Job::default()
+        };
+        let LearnOutcome::Saved { id, .. } = profile
+            .learn_entry(Entry::Job(job.clone()), seen("your CV"))
+            .await?
+        else {
+            anyhow::bail!("not saved");
+        };
+        assert_eq!(
+            profile
+                .learn_entry(Entry::Job(job), seen("your CV"))
+                .await?,
+            LearnOutcome::Known
+        );
+        profile
+            .learn("skills", "SQL, Figma", seen("your CV"))
+            .await?;
+        profile
+            .learn("skills", "sql, Python", seen("your CV"))
+            .await?;
+        let vault = profile.vault().await;
+        assert_eq!(vault.profile.skills, vec!["SQL", "Figma", "Python"]);
+        assert!(profile.undo(&id).await?);
+        assert!(profile.vault().await.profile.work_history.is_empty());
         Ok(())
     }
 }

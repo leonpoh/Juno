@@ -38,7 +38,7 @@ const ASK_WAIT: Duration = Duration::from_secs(20);
 const STATUS_DESCRIPTION: &str = "Report what you are doing to the person's mission control, as data. Call it when you start an errand, at each meaningful step (not every click), and when blocked. `step` is intent in plain words, e.g. \"Filling in Grab's Workday application, page 3 of 6\". Returns your errand id, any redirect from the person, and your remaining budget. If it says paused or stopped, stop page work.";
 const ASK_DESCRIPTION: &str = "Ask the person for something through Juno's Allow inbox instead of reporting an error or guessing: an answer to a new question (kind \"answer\"), a sign-in (\"sign_in\"), permission to use a site or data (\"permission\"), a check (\"check\"), or a site that refuses you (\"access\"). Never invent facts about the person: ask. Waits up to 20 s; if still waiting, call again with the returned requestId. Carry on with other work meanwhile if you can.";
 const CLAIM_DESCRIPTION: &str = "Claim a job in the shared ledger before starting it, so two agents never do the same thing (e.g. apply to one role found on two sites). `key` names the job, e.g. \"Acme | Software Engineer | Singapore\". If someone else holds it, skip it.";
-const PROFILE_DESCRIPTION: &str = "The person's own facts, from their local profile and answer bank. Use it for every value you fill about them; never invent one. action \"get\": fields by name (fullName, firstName, lastName, email, phone, location, linkedin, github, portfolio, rightToWork, noticePeriod, salaryExpectation, workHistory, education, skills, cvs); fields that need the person's OK open an Allow item and come back as \"awaiting_person\". action \"answer\": the saved answer to a form question; a new question is asked once in the Allow inbox and saved. action \"check\": read-back before submitting, lists any value not backed by the profile.";
+const PROFILE_DESCRIPTION: &str = "The person's Vault: their own facts and answers. Use it for every value you fill about them; never invent one. action \"get\": fields by name (fullName, firstName, lastName, email, phone, location, address, linkedin, github, portfolio, rightToWork, noticePeriod, salaryExpectation, workHistory, education, skills, cvs, or any other field the Vault holds); fields that need the person's OK open an Allow item and come back as \"awaiting_person\". action \"answer\": the saved answer to a form question; a new question is asked once in the Allow inbox and saved. action \"learn\": save a fact about the person you came across, so nobody types it again: \"field\" (a name like phone, address, homeAddress, shirtSize, skills) with \"value\" and \"from\" (where you saw it, e.g. \"your CV\", \"acme.com account page\"), or a \"job\" / \"school\" read from their CV. Save only facts about the person themselves, shown on a page they own or in a file they gave you, never guesses. Plain facts save at once (the person can undo); identity numbers, money and health are refused, so ask the person with action answer instead; passwords, codes and card numbers are never saved. action \"check\": read-back before submitting, lists any value not backed by the Vault.";
 const DONE_DESCRIPTION: &str = "Finish your errand with a short summary and proof (confirmation numbers, links, what was sent). Shown on the errand's card as Done.";
 
 pub(super) fn schema(value: Value) -> rmcp::model::JsonObject {
@@ -138,8 +138,20 @@ pub fn tools() -> Vec<Tool> {
             schema(json!({
                 "type": "object",
                 "properties": {
-                    "action": {"type": "string", "enum": ["get", "answer", "check"]},
+                    "action": {"type": "string", "enum": ["get", "answer", "learn", "check"]},
                     "fields": {"type": "array", "items": {"type": "string"}},
+                    "field": {"type": "string", "description": "learn: the field's name."},
+                    "value": {"type": "string", "description": "learn: the fact, exactly as shown."},
+                    "from": {"type": "string", "description": "learn: where you saw it, in a few words."},
+                    "job": {"type": "object", "description": "learn: a job from their CV.", "properties": {
+                        "company": {"type": "string"}, "title": {"type": "string"}, "start": {"type": "string"},
+                        "end": {"type": "string"}, "location": {"type": "string"}, "summary": {"type": "string"},
+                        "achievements": {"type": "array", "items": {"type": "string"}}
+                    }},
+                    "school": {"type": "object", "description": "learn: a school or course from their CV.", "properties": {
+                        "school": {"type": "string"}, "qualification": {"type": "string"}, "field": {"type": "string"},
+                        "start": {"type": "string"}, "end": {"type": "string"}
+                    }},
                     "question": {"type": "string"},
                     "site": {"type": "string", "description": "Where the value will be used (URL or host)."},
                     "values": {"type": "array", "items": {"type": "object", "properties": {
@@ -151,8 +163,8 @@ pub fn tools() -> Vec<Tool> {
             })),
         )
         .with_annotations(
-            ToolAnnotations::with_title("Profile and answers")
-                .read_only(true)
+            ToolAnnotations::with_title("Vault")
+                .read_only(false)
                 .destructive(false)
                 .idempotent(true),
         ),
@@ -801,6 +813,7 @@ async fn profile(handsoff: &Handsoff, session: &str, agent: &str, args: &Value) 
                 ),
             }
         }
+        Some("learn") => learn(handsoff, agent, site, args).await,
         Some("check") => {
             let values: Vec<(String, String)> = args
                 .get("values")
@@ -826,7 +839,64 @@ async fn profile(handsoff: &Handsoff, session: &str, agent: &str, args: &Value) 
                 },
             )
         }
-        _ => error("juno_profile: action must be get, answer or check."),
+        _ => error("juno_profile: action must be get, answer, learn or check."),
+    }
+}
+
+async fn learn(
+    handsoff: &Handsoff,
+    agent: &str,
+    site: Option<String>,
+    args: &Value,
+) -> CallToolResult {
+    use super::profile::{Entry, LearnOutcome, Source};
+    let source = Source {
+        agent: agent.to_string(),
+        from: str_arg(args, "from")
+            .unwrap_or_else(|| site.clone().unwrap_or_else(|| "an agent".into())),
+        site,
+        at_ms: super::store::now_ms(),
+    };
+    let entry = if let Some(job) = args.get("job") {
+        serde_json::from_value(job.clone()).ok().map(Entry::Job)
+    } else if let Some(school) = args.get("school") {
+        serde_json::from_value(school.clone())
+            .ok()
+            .map(Entry::School)
+    } else {
+        None
+    };
+    let outcome = match entry {
+        Some(entry) => handsoff.profile.learn_entry(entry, source).await,
+        None => {
+            let (Some(field), Some(value)) = (str_arg(args, "field"), str_arg(args, "value"))
+            else {
+                return error(
+                    "juno_profile learn: give \"field\" and \"value\", or a \"job\" or \"school\".",
+                );
+            };
+            handsoff.profile.learn(&field, &value, source).await
+        }
+    };
+    match outcome {
+        Ok(LearnOutcome::Saved { replaced, .. }) => text(
+            json!({"status": "saved"}),
+            if replaced {
+                "Saved to the person's Vault, replacing what was there; they can undo it."
+            } else {
+                "Saved to the person's Vault; they can undo it."
+            },
+        ),
+        Ok(LearnOutcome::Known) => text(json!({"status": "known"}), "The Vault already has this."),
+        Ok(LearnOutcome::Sensitive) => text(
+            json!({"status": "not_saved", "reason": "sensitive"}),
+            "Not saved: identity numbers, money and health need the person. If you need it, ask with juno_profile action \"answer\".",
+        ),
+        Ok(LearnOutcome::Secret) => text(
+            json!({"status": "not_saved", "reason": "secret"}),
+            "Never saved: passwords, codes and card numbers stay in the browser's own stores.",
+        ),
+        Err(failure) => error(format!("juno_profile learn: {failure}")),
     }
 }
 

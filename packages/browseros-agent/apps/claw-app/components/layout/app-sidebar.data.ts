@@ -10,13 +10,12 @@ import {
   History,
   House,
   Inbox,
-  KeyRound,
   type LucideIcon,
   Plug,
   Settings,
   ShieldCheck,
   Sparkles,
-  UserRound,
+  Vault,
   Wallet,
 } from 'lucide-react'
 import type { AnimatedBadgeStatus } from '@/components/motion/animated-badge'
@@ -44,8 +43,7 @@ export const manageNavItems: NavItem[] = [
   { name: 'Connections', to: '/mcp', icon: Plug },
   { name: 'Permissions', to: '/permissions', icon: ShieldCheck },
   { name: 'Spending', to: '/spending', icon: Wallet },
-  { name: 'Profile & answers', to: '/profile', icon: UserRound },
-  { name: 'Accounts', to: '/accounts', icon: KeyRound },
+  { name: 'Vault', to: '/vault', icon: Vault },
 ]
 
 export const secondaryNavItems: NavItem[] = [

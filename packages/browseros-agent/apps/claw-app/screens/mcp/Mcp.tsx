@@ -12,22 +12,22 @@ import { ManualSetupCard } from './ManualSetupCard'
 import { McpAddressCard } from './McpAddressCard'
 import { type ConnectedAgentsData, useConnectedAgentsData } from './mcp.data'
 
-/** Which AI agents can use neo, and the one step to connect each. */
+/**
+ * Which outside AI agents can use Juno, each with one button to connect or disconnect. Juno's own
+ * chat needs none of this. The raw address and the by-hand setup wait under "Using another agent?".
+ */
 export function Mcp() {
   const data = useConnectedAgentsData()
+  const rows = [...data.connected, ...data.notConnected].sort(
+    (a, b) => Number(b.installed) - Number(a.installed),
+  )
 
   return (
     <Page>
       <PageHeader
-        title="Connected agents"
-        lede="These AI agents can use neo to browse for you. Connect one, then restart it once so it can see neo."
+        title="Connections"
+        lede="Juno’s own chat already works, on your Claude account, with no setup. Connect another AI agent here only if you want it to use this browser too."
       />
-
-      <McpAddressCard endpointUrl={data.endpointUrl} />
-
-      <RowsCard>
-        <ClaudeDesktopCard />
-      </RowsCard>
 
       {data.isError ? (
         <Card
@@ -49,35 +49,37 @@ export function Mcp() {
             </span>
           </span>
         </Card>
-      ) : data.isLoading ? (
-        <Group title="Connected">
-          <RowsSkeleton />
-        </Group>
       ) : (
-        <>
-          <Group
-            title="Connected"
-            count={`${data.connectedCount} of ${data.total}`}
-          >
-            {data.connected.length ? (
-              <AgentRows rows={data.connected} data={data} />
-            ) : (
-              <p className="px-[18px] py-4 text-[14.5px] text-ink-2">
-                {data.connectedCount === 0
-                  ? 'No agents connected yet. Pick one below.'
-                  : 'The ones you just connected stay below until you open this page again.'}
-              </p>
-            )}
-          </Group>
-          {data.notConnected.length ? (
-            <Group title="Not connected yet">
-              <AgentRows rows={data.notConnected} data={data} />
-            </Group>
-          ) : null}
-        </>
+        <Group
+          title="AI agents"
+          count={
+            data.isLoading
+              ? undefined
+              : `${data.connectedCount} of ${data.total} connected`
+          }
+        >
+          <ClaudeDesktopCard />
+          {data.isLoading ? (
+            <RowsSkeleton />
+          ) : (
+            <AgentRows rows={rows} data={data} />
+          )}
+        </Group>
       )}
 
-      <ManualSetupCard endpointUrl={data.endpointUrl} />
+      <details className="group rounded-xl border border-border-2 bg-card px-[18px] py-3 shadow-card">
+        <summary className="cursor-pointer font-semibold text-[15px] text-cyanotype-ink">
+          Using another agent?
+        </summary>
+        <div className="mt-3 flex flex-col gap-3">
+          <p className="text-[14px] text-ink-2">
+            An agent that isn’t listed can still use Juno: give it this address
+            as an MCP server. It only works on this computer.
+          </p>
+          <McpAddressCard endpointUrl={data.endpointUrl} />
+          <ManualSetupCard endpointUrl={data.endpointUrl} />
+        </div>
+      </details>
     </Page>
   )
 }

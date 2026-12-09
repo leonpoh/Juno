@@ -207,6 +207,26 @@ export interface Vault {
     { question: string; answer: string; createdMs: number; used: number }
   >
   siteGrants: string[]
+  /** Where each field's value came from, when an agent saved it. */
+  sources?: Record<string, VaultSource>
+  /** What agents saved lately, newest first, until the person keeps or undoes it. */
+  recent?: Learned[]
+}
+
+export interface VaultSource {
+  agent: string
+  from: string
+  site?: string | null
+  atMs: number
+}
+
+export interface Learned {
+  id: string
+  field: string
+  label: string
+  value: string
+  previous?: string | null
+  source: VaultSource
 }
 
 export type AccountStatus =

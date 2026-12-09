@@ -24,8 +24,7 @@ describe('primaryNavItems', () => {
       'Connections',
       'Permissions',
       'Spending',
-      'Profile & answers',
-      'Accounts',
+      'Vault',
     ])
     const all = [...primaryNavItems, ...manageNavItems].map((item) => item.to)
     expect(all).not.toContain('/jobs')

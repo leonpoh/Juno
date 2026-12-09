@@ -179,6 +179,10 @@ pub fn router(state: AppState) -> Router<AppState> {
             "/api/v1/handsoff/profile",
             get(handsoff::profile).put(handsoff::put_profile),
         )
+        .route(
+            "/api/v1/handsoff/profile/learned/{id}",
+            post(handsoff::learned_action),
+        )
         .route("/api/v1/screencasts", get(screencasts::screencasts))
         .route("/api/v1/sessions", get(sessions::list))
         .route("/api/v1/sessions/{session_id}", get(sessions::get))

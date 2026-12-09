@@ -345,6 +345,16 @@ export function useSaveVault() {
   )
 }
 
+/** Keep or undo something an agent saved to the Vault. */
+export function useLearnedAction() {
+  return useHandsoffMutation((body: { id: string; action: 'keep' | 'undo' }) =>
+    call(`/profile/learned/${encodeURIComponent(body.id)}`, {
+      method: 'POST',
+      body: JSON.stringify({ action: body.action }),
+    }),
+  )
+}
+
 export function useAccounts() {
   return useQuery({
     queryKey: [...KEY, 'accounts'],

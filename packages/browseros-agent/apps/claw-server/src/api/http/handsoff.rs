@@ -395,6 +395,31 @@ pub(super) async fn put_profile(
     Ok(Json(json!({"saved": true})))
 }
 
+#[derive(serde::Deserialize)]
+pub(super) struct LearnedAction {
+    action: String,
+}
+
+/// POST /api/v1/handsoff/profile/learned/{id}: keep or undo something an agent saved to the Vault.
+pub(super) async fn learned_action(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<LearnedAction>,
+) -> Result<Json<Value>, StatusCode> {
+    let profile = &state.handsoff.profile;
+    let found = match body.action.as_str() {
+        "undo" => profile.undo(&id).await,
+        "keep" => profile.keep(&id).await,
+        _ => return Err(StatusCode::BAD_REQUEST),
+    }
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if found {
+        Ok(Json(json!({ "done": body.action })))
+    } else {
+        Err(StatusCode::NOT_FOUND)
+    }
+}
+
 /// GET /api/v1/handsoff/accounts: the account registry and its sign-up settings.
 pub(super) async fn accounts(State(state): State<AppState>) -> Json<Value> {
     Json(serde_json::to_value(state.handsoff.accounts.registry().await).unwrap_or(Value::Null))

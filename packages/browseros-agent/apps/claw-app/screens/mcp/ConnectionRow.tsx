@@ -1,12 +1,10 @@
-import { CircleCheck, FileText, Unplug } from 'lucide-react'
+import { CircleCheck, Unplug } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { RowMenu } from '@/components/actions/RowMenu'
 import { HarnessIcon } from '@/components/harness/HarnessIcon'
 import type { Harness } from '@/components/harness/harness.types'
 import { StatefulButton } from '@/components/motion/button/stateful'
 import { cn } from '@/lib/utils'
 import type { ConnectionState } from '@/modules/api/connections.hooks'
-import { toastApiError, toastSuccess } from '@/modules/toast/toast'
 
 interface ConnectionRowProps {
   state: ConnectionState
@@ -16,7 +14,7 @@ interface ConnectionRowProps {
   onDisconnect: () => void
 }
 
-/** One AI agent: whether it can use neo, and the one thing to do about it. */
+/** One AI agent: whether it can use Juno, and one button to connect or disconnect it. */
 export function ConnectionRow({
   state,
   isPending,
@@ -25,13 +23,12 @@ export function ConnectionRow({
   onDisconnect,
 }: ConnectionRowProps) {
   const name = state.harness as Harness
-  const configPath = state.configPath
 
   return (
     <AgentRow
       logo={<HarnessIcon harness={name} className="size-[22px]" />}
       name={name}
-      sub={state.installed ? 'Ready to use' : 'Not connected'}
+      sub={state.installed ? 'Can use Juno' : 'Not connected'}
       error={errorMessage}
       action={
         state.installed ? (
@@ -40,30 +37,18 @@ export function ConnectionRow({
               <CircleCheck aria-hidden className="size-4" />
               Connected
             </span>
-            <RowMenu
-              label={name}
-              actions={[
-                ...(configPath
-                  ? [
-                      {
-                        id: 'settings-file',
-                        label: 'Settings file',
-                        ariaLabel: `Copy where ${name}’s settings file is`,
-                        icon: <FileText className="size-4" />,
-                        onClick: () => void copySettingsFile(configPath),
-                      },
-                    ]
-                  : []),
-                {
-                  id: 'disconnect',
-                  label: 'Disconnect',
-                  ariaLabel: `Disconnect ${name}`,
-                  icon: <Unplug className="size-4" />,
-                  disabled: isPending,
-                  onClick: onDisconnect,
-                },
-              ]}
-            />
+            <StatefulButton
+              variant="ghost"
+              size="sm"
+              state={isPending ? 'loading' : 'idle'}
+              loadingText="Disconnecting"
+              disabled={isPending}
+              onClick={onDisconnect}
+              aria-label={`Disconnect ${name}`}
+            >
+              <Unplug aria-hidden className="size-4" />
+              Disconnect
+            </StatefulButton>
           </span>
         ) : (
           <StatefulButton
@@ -132,14 +117,4 @@ export function AgentRow({
       ) : null}
     </li>
   )
-}
-
-async function copySettingsFile(path: string) {
-  try {
-    await navigator.clipboard.writeText(path)
-  } catch (error) {
-    toastApiError('Couldn’t copy that', error)
-    return
-  }
-  toastSuccess('Copied to clipboard', path)
 }

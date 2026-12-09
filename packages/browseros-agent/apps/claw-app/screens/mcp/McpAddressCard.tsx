@@ -8,7 +8,7 @@ interface McpAddressCardProps {
   endpointUrl: string | null
 }
 
-/** neo's MCP address, for any agent that asks for a server URL. */
+/** Juno's MCP address, for an agent that asks for a server URL. */
 export function McpAddressCard({ endpointUrl }: McpAddressCardProps) {
   return (
     <Card
@@ -23,7 +23,7 @@ export function McpAddressCard({ endpointUrl }: McpAddressCardProps) {
           <Link2 className="size-[18px]" />
         </span>
         <span className="font-semibold text-[15px] text-cyanotype-ink">
-          neo’s MCP address
+          Juno’s address for agents
         </span>
       </span>
       <span className="flex min-w-0 flex-1 basis-72 items-center gap-2">
@@ -34,7 +34,7 @@ export function McpAddressCard({ endpointUrl }: McpAddressCardProps) {
             </code>
             <CopyButton
               text={endpointUrl}
-              what="neo’s MCP address"
+              what="Juno’s address for agents"
               variant="secondary"
               size="sm"
               className="h-[38px] shrink-0 font-semibold text-[13.5px]"

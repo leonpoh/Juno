@@ -111,7 +111,8 @@ const connected: ConnectionState = {
 } as ConnectionState
 
 describe('Connected agents copy actions', () => {
-  it('copies an agent’s settings file path and says so', async () => {
+  it('disconnects with one visible button', async () => {
+    let disconnected = 0
     await act(async () =>
       root.render(
         <ul>
@@ -120,26 +121,21 @@ describe('Connected agents copy actions', () => {
             isPending={false}
             errorMessage={null}
             onConnect={() => {}}
-            onDisconnect={() => {}}
+            onDisconnect={() => {
+              disconnected += 1
+            }}
           />
         </ul>,
       ),
     )
 
-    await click(button('More for Codex'))
-    await click(button('Copy where Codex’s settings file is'))
+    expect(container.textContent).toContain('Connected')
+    await click(button('Disconnect Codex'))
 
-    expect(clipboard).toEqual(['~/.codex/config.toml'])
-    expect(toasts).toEqual([
-      {
-        title: 'Copied to clipboard',
-        description: '~/.codex/config.toml',
-        status: 'success',
-      },
-    ])
+    expect(disconnected).toBe(1)
   })
 
-  it('shows neo’s MCP address and copies it', async () => {
+  it('shows Juno’s address for agents and copies it', async () => {
     await act(async () =>
       root.render(<McpAddressCard endpointUrl="http://127.0.0.1:9200/mcp" />),
     )
@@ -147,7 +143,7 @@ describe('Connected agents copy actions', () => {
     expect(container.querySelector('code')?.textContent).toBe(
       'http://127.0.0.1:9200/mcp',
     )
-    await click(button('Copy neo’s MCP address'))
+    await click(button('Copy Juno’s address for agents'))
 
     expect(clipboard).toEqual(['http://127.0.0.1:9200/mcp'])
   })

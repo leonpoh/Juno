@@ -13,8 +13,8 @@ import { InstallExtensionDialog } from './InstallExtensionDialog'
 const SUB: Record<ClaudeSetupState, string> = {
   checking: 'Needs a one-time extension.',
   'no-claude': 'Install the Claude desktop app first, then come back here.',
-  add: 'Adds neo to Claude. You confirm with one click in Claude.',
-  update: 'A newer version of neo for Claude is ready.',
+  add: 'Adds Juno to Claude. You confirm with one click in Claude.',
+  update: 'A newer version of Juno for Claude is ready.',
   waiting: 'Claude is open. Click Install there to finish.',
   stuck:
     'Didn’t see Claude ask? Try again, or set it up by hand from the menu.',
@@ -22,13 +22,15 @@ const SUB: Record<ClaudeSetupState, string> = {
 }
 
 /**
- * The Claude desktop app takes neo as an extension. Adding it hands the
+ * The Claude desktop app takes Juno as an extension. Adding it hands the
  * extension to Claude, which asks the person to confirm; the step-by-step
  * guide sits in the row's menu for anyone who prefers to do it by hand.
  */
 export function ClaudeDesktopCard() {
   const [guideOpen, setGuideOpen] = useState(false)
   const claude = useAddToClaude()
+  // Only offered when the Claude desktop app is on this computer: nobody needs to install it.
+  if (claude.state === 'no-claude' || claude.state === 'checking') return null
 
   return (
     <>
