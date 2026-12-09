@@ -8,6 +8,7 @@ import {
   AnimatedSidebarInset,
   AnimatedSidebarProvider,
 } from '@/components/motion/animated-sidebar'
+import { ChatPanel } from '@/components/chat/ChatPanel'
 import { ToastHost } from '@/modules/toast/ToastHost'
 import { AppSidebar } from './AppSidebar'
 import { SIDEBAR_WIDTH } from './layout.constants'
@@ -31,6 +32,7 @@ export function AppLayout() {
       <AnimatedSidebarInset className="bg-transparent">
         <PageTransition />
       </AnimatedSidebarInset>
+      <ChatPanel />
       <ToastHost />
     </AnimatedSidebarProvider>
   )
