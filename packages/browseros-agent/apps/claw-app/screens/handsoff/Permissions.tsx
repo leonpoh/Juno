@@ -56,6 +56,7 @@ export function Permissions() {
   const rules = useRules()
   const audit = useConsentAudit(100)
   const revoke = useRevokeRule()
+  const save = useSaveRule()
   const [params] = useSearchParams()
   const agent = params.get('agent')
   const sorted = sortRules(rules.data?.rules ?? []).filter(
@@ -86,6 +87,7 @@ export function Permissions() {
                 key={rule.id}
                 rule={rule}
                 onRevoke={() => revoke.mutate(rule.id)}
+                onChange={(effect) => save.mutate(withEffect(rule, effect))}
               />
             ))}
           </div>
@@ -162,14 +164,44 @@ function SettingChanges() {
   )
 }
 
-function RuleRow({ rule, onRevoke }: { rule: Rule; onRevoke: () => void }) {
+/** The same rule with another effect, its label's ending to match: "Read pages: allowed". */
+export function withEffect(rule: Rule, effect: Effect): Rule {
+  const at = rule.label.lastIndexOf(': ')
+  const what = at === -1 ? rule.label : rule.label.slice(0, at)
+  return {
+    ...rule,
+    effect,
+    label: `${what}: ${EFFECT_LABEL[effect].toLowerCase()}`,
+    source: 'person',
+  }
+}
+
+function RuleRow({
+  rule,
+  onRevoke,
+  onChange,
+}: {
+  rule: Rule
+  onRevoke: () => void
+  onChange: (effect: Effect) => void
+}) {
   return (
     <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm">
-      <span
-        className={cn('w-28 shrink-0 font-semibold', EFFECT_TONE[rule.effect])}
+      <select
+        className={cn(
+          'h-8 w-32 shrink-0 rounded-md border bg-background px-2 font-semibold',
+          EFFECT_TONE[rule.effect],
+        )}
+        value={rule.effect}
+        onChange={(e) => onChange(e.target.value as Effect)}
+        aria-label={`Change: ${rule.label}`}
       >
-        {EFFECT_LABEL[rule.effect]}
-      </span>
+        {(Object.keys(EFFECT_LABEL) as Effect[]).map((effect) => (
+          <option key={effect} value={effect}>
+            {EFFECT_LABEL[effect]}
+          </option>
+        ))}
+      </select>
       <span className="min-w-0 flex-1">{rule.label}</span>
       <span className="text-muted-foreground">{scopeLabel(rule.scope)}</span>
       {rule.expiresMs && (
@@ -178,7 +210,7 @@ function RuleRow({ rule, onRevoke }: { rule: Rule; onRevoke: () => void }) {
         </span>
       )}
       <span className="w-24 text-right text-muted-foreground text-xs">
-        {rule.source}
+        {rule.source === 'person' ? 'set by you' : rule.source}
       </span>
       <Button
         size="icon-sm"
