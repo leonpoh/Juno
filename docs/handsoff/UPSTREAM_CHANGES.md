@@ -52,3 +52,7 @@ New files of our own (`handsoff_*`, `handsoff-*`) don't need listing.
 | 2026-12-08 | `apps/claw-server/src/api/http/mod.rs` | `/api/v1/handsoff/steps` and `/steps/{id}/show` routes | Why in Activity |
 | 2026-12-08 | `apps/claw-app/screens/audit/Audit.tsx` | Juno's step list under the proof list | Why in Activity |
 | 2026-12-08 | `apps/claw-server/tests/fixtures/free_path/*.txt` | `juno_status` gains `why` | Why in Activity |
+| 2026-12-09 | `apps/claw-server/src/app.rs` | No BrowserOS billing gateway, and the hosted decisions worker (pursue, skill drafts) built with no URL | No paid plans; nothing talks to BrowserOS's servers |
+| 2026-12-09 | `apps/claw-server/src/services/billing/mod.rs` | Without a gateway the plan reads as every feature on (`juno_unlocked`), never for sale | Every plan-gated feature on: ultrafast flows, choosing a browser profile |
+| 2026-12-09 | `apps/claw-server/tests/billing_routes.rs` | The no-gateway test expects the unlocked plan | Same |
+| 2026-12-09 | `apps/claw-app/components/skills/MakeSkillButton.tsx`, `FreeMakeSkillDialog.tsx` and its test | Make it a skill always takes the agent path; the "Get ultrafast" link is gone; cloud-draft tests skipped | No upgrade prompts; no BrowserOS cloud |

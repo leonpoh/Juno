@@ -23,11 +23,9 @@ import { FreeMakeSkillDialog } from '@/components/skills/FreeMakeSkillDialog'
 import { MakeSkillConfirm } from '@/components/skills/MakeSkillConfirm'
 import { cn } from '@/lib/utils'
 import { AnalyticsEvent, track } from '@/modules/analytics/events'
-import { usePlan } from '@/modules/api/plan.hooks'
 import { taskDayAndTime } from '@/screens/audit/audit.helpers'
 import { SkillDraftSheet } from '@/screens/skill-draft/SkillDraftSheet'
 import {
-  canDraftSkills,
   canShowMakeSkill,
   draftProblem,
   isBusy,
@@ -94,11 +92,10 @@ export function MakeSkillButton({
   className,
 }: MakeSkillButtonProps) {
   const ctaSurface: SkillCtaSurface = surface === 'page' ? 'task_page' : place
-  const plan = usePlan()
-  const entitled = canDraftSkills(plan.data?.features)
-  // Where ultrafast is not on sale, the free path's "Get ultrafast" would lead nowhere.
-  const onSale = entitled || plan.data?.available === true
-  const available = onSale && canShowMakeSkill(task)
+  // Juno: one-click drafts run on BrowserOS's cloud, which Juno doesn't use, so the button always
+  // takes the free path, where the agent saves the skill itself.
+  const entitled = false
+  const available = canShowMakeSkill(task)
   const planName = entitled ? 'ultrafast' : 'free'
   const flow = useMakeSkill({
     sessionId: task.sessionId,

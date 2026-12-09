@@ -202,7 +202,9 @@ impl Billing {
                 snapshot.available = self.serves(&state);
                 snapshot
             }
-            None => PlanSnapshot::unavailable(),
+            // Juno: no gateway means no paid plans, so every plan feature is on. `available`
+            // stays false, so the app shows no upgrade, trial or licence screens.
+            None => PlanSnapshot::juno_unlocked(),
         }
     }
 
@@ -797,6 +799,17 @@ fn status_now(licence: &Licence, now: i64) -> Option<Status> {
 }
 
 impl PlanSnapshot {
+    /// Juno's plan: every feature on, nothing for sale.
+    fn juno_unlocked() -> Self {
+        Self {
+            plan: Some("juno".to_string()),
+            plan_name: Some("Juno".to_string()),
+            features: vec![ULTRAFAST_FEATURE.to_string()],
+            status: Status::Active,
+            ..Self::unavailable()
+        }
+    }
+
     fn unavailable() -> Self {
         Self {
             available: false,

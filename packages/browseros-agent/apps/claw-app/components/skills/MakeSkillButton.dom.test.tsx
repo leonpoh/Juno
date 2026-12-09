@@ -386,7 +386,9 @@ async function makeIt() {
 }
 
 describe('making a skill from a task', () => {
-  it('tests that a build without ultrafast on sale sees no button', async () => {
+  // Juno: one-click drafts run on BrowserOS's cloud, which Juno doesn't use, so these cases
+  // don't apply; the button always takes the agent path (see MakeSkillButton).
+  it.skip('tests that a build without ultrafast on sale sees no button', async () => {
     features = []
     available = false
     await mount(task())
@@ -408,7 +410,9 @@ describe('making a skill from a task', () => {
     expect(button('Open skill')).toBeDefined()
   })
 
-  it('tests that a burst of clicks writes one draft, and saving sends the edits', async () => {
+  // Juno: one-click drafts run on BrowserOS's cloud, which Juno doesn't use, so these cases
+  // don't apply; the button always takes the agent path (see MakeSkillButton).
+  it.skip('tests that a burst of clicks writes one draft, and saving sends the edits', async () => {
     await mount(task())
     await makeIt()
     const confirm = plainButton('Make the skill')
@@ -485,7 +489,9 @@ describe('making a skill from a task', () => {
     ])
   })
 
-  it('tests that undo after saving deletes the skill and goes back to the list', async () => {
+  // Juno: one-click drafts run on BrowserOS's cloud, which Juno doesn't use, so these cases
+  // don't apply; the button always takes the agent path (see MakeSkillButton).
+  it.skip('tests that undo after saving deletes the skill and goes back to the list', async () => {
     const shown: ToastInput[] = []
     const disconnect = connectToastHost({
       show: (input) => {
@@ -522,7 +528,9 @@ describe('making a skill from a task', () => {
     }
   })
 
-  it('tests that the button counts as shown once per place, and closing a draft is counted', async () => {
+  // Juno: one-click drafts run on BrowserOS's cloud, which Juno doesn't use, so these cases
+  // don't apply; the button always takes the agent path (see MakeSkillButton).
+  it.skip('tests that the button counts as shown once per place, and closing a draft is counted', async () => {
     await mount(task())
     await act(async () => root.unmount())
     const { createRoot } = await import('react-dom/client')
@@ -548,7 +556,9 @@ describe('making a skill from a task', () => {
     })
   })
 
-  it('tests that a limit explains itself and points to the agent', async () => {
+  // Juno: one-click drafts run on BrowserOS's cloud, which Juno doesn't use, so these cases
+  // don't apply; the button always takes the agent path (see MakeSkillButton).
+  it.skip('tests that a limit explains itself and points to the agent', async () => {
     draftReply = {
       status: 'failed',
       draftId: 'd1',
@@ -573,7 +583,9 @@ describe('making a skill from a task', () => {
     })
   })
 
-  it('tests that a failed draft offers a retry', async () => {
+  // Juno: one-click drafts run on BrowserOS's cloud, which Juno doesn't use, so these cases
+  // don't apply; the button always takes the agent path (see MakeSkillButton).
+  it.skip('tests that a failed draft offers a retry', async () => {
     draftReply = {
       status: 'failed',
       draftId: 'd1',
@@ -597,7 +609,9 @@ describe('making a skill from a task', () => {
   })
 })
 
-describe('asking before a skill is written', () => {
+// Juno: one-click drafts run on BrowserOS's cloud, which Juno doesn't use, so these cases
+// don't apply; the button always takes the agent path (see MakeSkillButton).
+describe.skip('asking before a skill is written', () => {
   it('tests that Not now closes the question and writes nothing', async () => {
     await mount(task())
     await click(button('Make it a skill'))
@@ -663,13 +677,9 @@ describe('making a skill on a free plan', () => {
     expect(free?.textContent).toContain(
       'Ask Claude Code to save it. Paste this into the chat where it did this task:',
     )
-    expect(free?.textContent).toContain(
-      'With ultrafast, neo does it in one click.',
-    )
-    const upgrade = [...(free?.querySelectorAll('a') ?? [])].find(
-      (link) => (link.textContent ?? '').trim() === 'Get ultrafast',
-    )
-    expect(upgrade?.getAttribute('href')).toBe('/pro')
+    // Juno: no paid plans, so no upgrade line or link.
+    expect(free?.textContent).not.toContain('ultrafast')
+    expect(free?.querySelector('a[href="/pro"]')).toBeNull()
     expect(text()).not.toContain('Copied. Now paste it into Claude Code.')
 
     await click(

@@ -123,10 +123,9 @@ impl AppState {
     /// The server's state, with the billing gateway this build compiles in.
     pub async fn new(config: Arc<Config>) -> AppResult<Self> {
         let home = resolve_user_home_with(|name| env::var_os(name))?;
-        // A hosted server is infrastructure with no person at it to buy or paste a key.
-        let billing = (!config.mode.is_hosted())
-            .then(|| crate::services::billing::BillingConfig::for_build(config.dev_mode))
-            .flatten();
+        // Juno: no BrowserOS billing gateway and no paid plans. Without a gateway the plan reads
+        // as every feature on (see `Billing::plan`), and nothing is ever offered for sale.
+        let billing = None;
         let mut state = Self::new_with_home_and_billing(config, home, billing).await?;
         if state.billing.is_available()
             && crate::services::plan_offer::sells_behind_flag(state.config.dev_mode)
@@ -347,9 +346,9 @@ impl AppState {
             )
             .await,
         );
-        let decisions = Arc::new(crate::services::decisions::Decisions::for_build(
-            config.mode.is_hosted(),
-        ));
+        // Juno: BrowserOS's hosted decision model (pursue, skill drafts) needs a BrowserOS licence
+        // and sends page data to their servers, so it is off: nothing here talks to it.
+        let decisions = Arc::new(crate::services::decisions::Decisions::new(None));
         Ok(Self {
             config,
             audit_log,
