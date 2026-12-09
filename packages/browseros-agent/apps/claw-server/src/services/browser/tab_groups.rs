@@ -36,9 +36,33 @@ pub fn hex_for_slug(slug: &str) -> &'static str {
     color_for_slug(slug).hex()
 }
 
-/// Selects the deterministic tab-group colour for an agent slug.
+/// An agent's own brand colour, nearest of the browser's tab-group colours, so its
+/// tabs, card and on-page bar look like it: Claude orange, Codex grey, VS Code blue.
+fn brand_color(slug: &str) -> Option<TabGroupColor> {
+    let flat: String = slug
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .collect::<String>()
+        .to_ascii_lowercase();
+    let starts = |names: &[&str]| names.iter().any(|name| flat.starts_with(name));
+    if starts(&["claude", "anthropic"]) {
+        Some(TabGroupColor::Orange)
+    } else if starts(&["codex", "openai", "chatgpt", "cursor"]) {
+        Some(TabGroupColor::Grey)
+    } else if starts(&["vscode", "copilot", "gemini", "antigravity"]) {
+        Some(TabGroupColor::Blue)
+    } else {
+        None
+    }
+}
+
+/// Selects the tab-group colour for an agent slug: its brand colour when Juno knows the
+/// agent, otherwise a stable colour picked from the slug.
 #[must_use]
 pub fn color_for_slug(slug: &str) -> TabGroupColor {
+    if let Some(color) = brand_color(slug) {
+        return color;
+    }
     let idx = usize::try_from(fnv1a(slug) % u32::try_from(TAB_GROUP_COLORS.len()).unwrap_or(1))
         .unwrap_or(0);
     TAB_GROUP_COLORS
@@ -85,13 +109,21 @@ mod tests {
 
     #[test]
     fn color_for_slug_matches_tab_group_palette() {
-        assert_eq!(color_for_slug("codex"), TabGroupColor::Pink);
         assert_eq!(color_for_slug("support"), TabGroupColor::Grey);
+        assert_eq!(color_for_slug("finance"), color_for_slug("finance"));
+    }
+
+    #[test]
+    fn known_agents_wear_their_own_colour() {
+        assert_eq!(color_for_slug("claude-code"), TabGroupColor::Orange);
+        assert_eq!(color_for_slug("Claude"), TabGroupColor::Orange);
+        assert_eq!(color_for_slug("codex"), TabGroupColor::Grey);
+        assert_eq!(color_for_slug("vscode"), TabGroupColor::Blue);
     }
 
     #[test]
     fn hex_for_slug_matches_ts_tab_group_hex() {
-        assert_eq!(super::hex_for_slug("codex"), "#DB2777");
+        assert_eq!(super::hex_for_slug("claude-code"), "#F26B2A");
         assert_eq!(super::hex_for_slug("support"), "#6B7280");
     }
 }

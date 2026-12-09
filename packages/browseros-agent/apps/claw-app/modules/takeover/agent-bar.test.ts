@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import type { SessionSummary } from '@browseros/claw-api'
-import { agentBarText, agentName, agentOnTab } from './agent-bar'
+import { agentBarText, agentName, agentOnTab, inkOn } from './agent-bar'
 
 const session = (
   over: Partial<SessionSummary> & { tabs: number[]; state: 'active' | 'idle' },
@@ -53,5 +53,14 @@ describe('agent top bar', () => {
     expect(
       agentBarText({ agent: 'Claude', active: true, key: 'c', paused: true }),
     ).toBe('Claude is paused. You have this tab')
+  })
+})
+
+describe('inkOn', () => {
+  it('puts dark text on light agent colours and white on dark ones', () => {
+    expect(inkOn('#F26B2A')).toBe('#1a1a1a')
+    expect(inkOn('#6B7280')).toBe('#ffffff')
+    expect(inkOn('#1b1838')).toBe('#ffffff')
+    expect(inkOn('not a colour')).toBe('#ffffff')
   })
 })

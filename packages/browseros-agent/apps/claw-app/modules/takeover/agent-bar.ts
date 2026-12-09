@@ -22,6 +22,8 @@ export interface AgentOnTab {
   key: string
   /** Paused by the person, from this bar or the Agents page. */
   paused?: boolean
+  /** The agent's own colour, the same as its tab group ("#F26B2A" for Claude). */
+  color?: string
 }
 
 /** What the bar sends the background when a button is pressed. */
@@ -66,6 +68,7 @@ export function agentOnTab(
       task: taskName(session),
       active: live.state === 'active',
       key: session.slug || session.label,
+      color: session.color,
     }
     if (!found || (here.active && !found.active)) found = here
   }
@@ -79,32 +82,32 @@ export const AGENT_BAR_CSS = `
   display: flex; align-items: center; justify-content: center; gap: 8px;
   height: 26px; padding: 0 12px;
   font: 500 12.5px/1 system-ui, -apple-system, "Segoe UI", sans-serif;
-  color: #ffffff; background: #1b1838; box-shadow: 0 1px 4px rgba(0,0,0,.25);
+  color: var(--ink, #ffffff); background: var(--agent, #1b1838); box-shadow: 0 1px 4px rgba(0,0,0,.25);
   pointer-events: none;
 }
-.bar.idle, .bar.paused { background: #3a3566; }
+.bar.idle, .bar.paused { background: var(--agent-soft, #3a3566); }
 .frame {
   position: fixed; inset: 0; z-index: 2147482999; pointer-events: none;
-  box-shadow: inset 0 0 0 3px #6d5efc;
+  box-shadow: inset 0 0 0 3px var(--agent, #6d5efc);
 }
 .frame[hidden] { display: none; }
 .bar[hidden] { display: none; }
-.dot { width: 8px; height: 8px; border-radius: 50%; background: #b9b2ff; }
-.bar:not(.idle) .dot { background: #6d5efc; box-shadow: 0 0 0 0 rgba(185,178,255,.7); animation: pulse 1.6s infinite; }
-@keyframes pulse { 70% { box-shadow: 0 0 0 6px rgba(185,178,255,0); } 100% { box-shadow: 0 0 0 0 rgba(185,178,255,0); } }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink, #b9b2ff); opacity: .85; }
+.bar:not(.idle) .dot { box-shadow: 0 0 0 0 rgba(255,255,255,.7); animation: pulse 1.6s infinite; }
+@keyframes pulse { 70% { box-shadow: 0 0 0 6px rgba(255,255,255,0); } 100% { box-shadow: 0 0 0 0 rgba(255,255,255,0); } }
 @media (prefers-reduced-motion: reduce) { .bar .dot { animation: none !important; } }
-.task { color: #cfcaff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40vw; }
+.task { color: var(--ink, #cfcaff); opacity: .8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40vw; }
 .act {
-  pointer-events: auto; border: 1px solid rgba(255,255,255,.35); border-radius: 4px; cursor: pointer;
-  padding: 3px 8px; font: inherit; color: #fff; background: transparent;
+  pointer-events: auto; border: 1px solid var(--ink, #fff); border-radius: 4px; cursor: pointer;
+  padding: 3px 8px; font: inherit; color: var(--ink, #fff); background: transparent;
 }
 .act:hover { background: rgba(255,255,255,.14); }
-.act.primary { background: #6d5efc; border-color: #6d5efc; }
+.act.primary { background: var(--ink, #fff); color: var(--agent, #1b1838); }
 .hide {
   pointer-events: auto; margin-left: 2px; border: 0; border-radius: 4px; cursor: pointer;
-  padding: 3px 7px; font: inherit; color: #cfcaff; background: transparent;
+  padding: 3px 7px; font: inherit; color: var(--ink, #cfcaff); background: transparent; opacity: .8;
 }
-.hide:hover { background: rgba(255,255,255,.12); color: #fff; }
+.hide:hover { background: rgba(127,127,127,.2); opacity: 1; }
 `
 
 export interface AgentBar {
@@ -113,6 +116,23 @@ export interface AgentBar {
 }
 
 /** The text the bar shows, kept apart so tests can read it. */
+/** Text colour that reads on the agent's colour: dark on light colours, white on dark. */
+export function inkOn(hex: string): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex)
+  if (!m) return '#ffffff'
+  const n = Number.parseInt(m[1], 16)
+  const lin = (c: number) => {
+    const v = c / 255
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+  }
+  const lum =
+    0.2126 * lin((n >> 16) & 255) +
+    0.7152 * lin((n >> 8) & 255) +
+    0.0722 * lin(n & 255)
+  // White text needs 4.5:1; switch to near-black when white can't reach it.
+  return 1.05 / (lum + 0.05) >= 4.5 ? '#ffffff' : '#1a1a1a'
+}
+
 export function agentBarText(agent: AgentOnTab): string {
   if (agent.paused) return `${agent.agent} is paused. You have this tab`
   return agent.active
@@ -187,6 +207,17 @@ export function createAgentBar(
         frame.hidden = true
         return
       }
+      const color = agent.color ?? '#1b1838'
+      for (const el of [bar, frame]) {
+        el.style.setProperty('--agent', color)
+        el.style.setProperty(
+          '--agent-soft',
+          `color-mix(in srgb, ${color} 55%, #ffffff)`,
+        )
+        el.style.setProperty('--ink', inkOn(color))
+      }
+      if (agent.paused || !agent.active)
+        bar.style.setProperty('--ink', '#1a1a1a')
       text.textContent = agentBarText(agent)
       task.textContent = agent.task && !agent.paused ? `· ${agent.task}` : ''
       bar.classList.toggle('idle', !agent.active)
