@@ -198,11 +198,52 @@ function onUpdate(update) {
 }
 
 /** "mcp__juno__navigate" reads as "navigate". */
+// What each step was, in plain words, for the chat's step list.
+const STEP_WORDS = {
+  name_session: 'Named the task',
+  tabs: 'Opened a tab',
+  tab_groups: 'Grouped its tabs',
+  navigate: 'Opened a page',
+  snapshot: 'Read the page',
+  read: 'Read the page',
+  grep: 'Searched the page',
+  diff: 'Checked what changed',
+  act: 'Worked on the page',
+  wait: 'Waited for the page',
+  screenshot: 'Took a picture of the page',
+  pdf: 'Saved the page as a PDF',
+  download: 'Downloaded a file',
+  upload: 'Attached a file',
+  run: 'Worked through the page',
+  evaluate_in_page: 'Ran a check on the page',
+  history: 'Looked at your history',
+  credentials: 'Signed in with your saved login',
+  payment_cards: 'Looked for your saved card',
+  request_human_help: 'Asked you for help',
+  await_human_help: 'Waited for you',
+  juno_status: 'Checked Juno',
+  juno_ask: 'Asked you',
+  juno_claim: 'Took the task',
+  juno_done: 'Finished',
+  juno_profile: 'Checked your Vault',
+  juno_accounts: 'Checked your accounts',
+  juno_jobs: 'Updated the job board',
+  juno_pay: 'Got ready to pay',
+  juno_mail: 'Checked your email',
+  juno_files: 'Looked at your files',
+  juno_settings: 'Checked a setting',
+  juno_watch: 'Set up a watch',
+  juno_memory: 'Remembered something',
+  juno_resume: 'Picked up where it left off',
+  juno_calendar: 'Checked your calendar',
+  juno_proof: 'Saved proof',
+}
+
 function friendlyTool(title = '') {
-  return String(title)
-    .replace(/mcp__juno__/g, '')
-    .replace(/_/g, ' ')
-    .trim()
+  const raw = String(title).trim()
+  const name = raw.replace(/^mcp__juno__/, '').split(/[\s(]/)[0]
+  if (STEP_WORDS[name]) return STEP_WORDS[name]
+  return raw.replace(/mcp__juno__/g, '').replace(/_/g, ' ').trim()
 }
 
 function isJunoTool(params) {

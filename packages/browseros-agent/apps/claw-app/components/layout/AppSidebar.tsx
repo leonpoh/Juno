@@ -8,8 +8,14 @@ import { skipToken } from '@tanstack/react-query'
 import { type ReactNode, useEffect } from 'react'
 import { Link, useHref, useLocation } from 'react-router'
 import { UltrafastWordmark } from '@/components/audit/UltrafastMarks'
-import { HarnessIcon } from '@/components/harness/HarnessIcon'
-import { isUserFacingHarness } from '@/components/harness/harness.types'
+import { useClaudeAuth } from '@/components/chat/ConnectClaude'
+import { AgentAvatar, SectionLabel } from '@/components/juno/JunoParts'
+import {
+  STATE_STYLE,
+  sessionState,
+  sessionStatusLine,
+  taskTitle,
+} from '@/components/juno/juno.helpers'
 import { AnimatedBadge } from '@/components/motion/animated-badge'
 import {
   AnimatedSidebar,
@@ -20,7 +26,6 @@ import {
   AnimatedSidebarMenuButton,
   AnimatedSidebarMenuItem,
 } from '@/components/motion/animated-sidebar'
-import { CARD_TARGET_CLASS, Card } from '@/components/motion/card'
 import { cn } from '@/lib/utils'
 import { useCaptureReady } from '@/modules/analytics/capture.hooks'
 import {
@@ -29,7 +34,6 @@ import {
   trackOncePerSession,
 } from '@/modules/analytics/events'
 import { useLiveSessions } from '@/modules/api/audit.hooks'
-import { useConnections } from '@/modules/api/connections.hooks'
 import { usePlan, usePlanPricing } from '@/modules/api/plan.hooks'
 import { useAttentionTitle } from '@/modules/attention/attention.hooks'
 import { useAllowInbox } from '@/modules/handsoff/handsoff.api'
@@ -78,8 +82,11 @@ function NavLinkButton({
       isActive={active}
       badge={badge}
       onSelect={onSelect}
-      icon={<Icon className="size-[18px]" strokeWidth={1.75} />}
-      className={cn('text-[15px]', active && 'font-semibold text-primary')}
+      icon={<Icon className="size-4" strokeWidth={2} />}
+      className={cn(
+        'text-[14.5px] text-ink-2',
+        active && 'font-semibold text-violet-ink',
+      )}
     >
       {item.name === 'ultrafast' ? <UltrafastWordmark /> : item.name}
     </AnimatedSidebarMenuButton>
@@ -156,10 +163,9 @@ export function AppSidebar() {
             badges={{ '/inbox': <NeedsYouCount /> }}
           />
         </nav>
+        <RunningNow />
         <nav aria-label="Manage" className="mt-5">
-          <p className="mb-1 px-2.5 font-semibold text-[11px] text-muted-foreground uppercase tracking-[0.08em]">
-            Manage
-          </p>
+          <SectionLabel className="mb-1 px-2.5">Manage</SectionLabel>
           <NavMenu items={manageNavItems} />
         </nav>
       </AnimatedSidebarContent>
@@ -191,7 +197,7 @@ export function AppSidebar() {
             }
           />
         </nav>
-        <ConnectedAgentsCard />
+        <ClaudeStatusCard />
       </AnimatedSidebarFooter>
     </AnimatedSidebar>
   )
@@ -225,47 +231,77 @@ function NeedsYouCount() {
   )
 }
 
-const VISIBLE_AGENT_MARKS = 3
+const RUNNING_NOW_LIMIT = 5
 
-/** The connected agents at a glance, leading to the Connected agents page. */
-function ConnectedAgentsCard() {
-  const connections = useConnections()
-  if (!connections.data) return null
-  const connected = connections.data.items
-    .filter((c) => c.installed && isUserFacingHarness(c.harness))
-    .map((c) => c.harness)
-  const label =
-    connected.length === 0
-      ? 'No agents connected yet'
-      : `${connected.length} ${connected.length === 1 ? 'agent' : 'agents'} connected`
+/**
+ * One row per task an agent is running now: its avatar, its name and a live status line,
+ * violet while working, amber when it needs you, grey while waiting. Each opens the task.
+ */
+function RunningNow() {
+  const live = useLiveSessions({ refetchInterval: 5000 })
+  const { pathname } = useLocation()
+  const sessions = (live.data?.items ?? []).slice(0, RUNNING_NOW_LIMIT)
+  if (sessions.length === 0) return null
   return (
-    <Card variant="muted" size="compact" interactive className="mt-2 px-3">
-      <div className="flex items-center gap-2.5">
-        {connected.length > 0 ? (
-          <span className="flex shrink-0" aria-hidden>
-            {connected.slice(0, VISIBLE_AGENT_MARKS).map((harness, index) => (
-              <span
-                key={harness}
+    <nav aria-label="Running now" className="mt-5">
+      <SectionLabel className="mb-1 px-2.5">Running now</SectionLabel>
+      <ul className="flex flex-col gap-0.5">
+        {sessions.map((session) => {
+          const to = `/audit/${session.sessionId}`
+          const state = sessionState(session)
+          const active = pathname === to
+          return (
+            <li key={session.sessionId}>
+              <Link
+                to={to}
                 className={cn(
-                  'grid size-6 place-items-center rounded-full border-2 border-muted bg-card shadow-[0_0_0_1px_var(--color-border-2)]',
-                  index > 0 && '-ml-1.5',
+                  'flex items-start gap-2.5 rounded-[9px] px-2.5 py-2 outline-none hover:bg-violet-tint/60 focus-visible:ring-2 focus-visible:ring-violet',
+                  active && 'bg-violet-tint',
                 )}
               >
-                <HarnessIcon harness={harness} className="size-3.5" />
-              </span>
-            ))}
-          </span>
-        ) : null}
-        <Link
-          to="/mcp"
-          className={cn(
-            CARD_TARGET_CLASS,
-            'text-[13px] text-ink-2 leading-tight outline-none focus-visible:underline',
-          )}
-        >
-          {label}
-        </Link>
-      </div>
-    </Card>
+                <AgentAvatar size={20} className="mt-0.5" />
+                <span className="min-w-0">
+                  <span className="block truncate font-medium text-[14px] text-ink">
+                    {taskTitle(session.name, session.taskSummary ?? 'Task')}
+                  </span>
+                  <span
+                    className="block truncate text-[12.5px]"
+                    style={{ color: STATE_STYLE[state].text }}
+                  >
+                    {sessionStatusLine(session)}
+                  </span>
+                </span>
+              </Link>
+            </li>
+          )
+        })}
+      </ul>
+    </nav>
+  )
+}
+
+/** Whose Claude does the work: "Claude connected, your Claude plan", or a way to connect it. */
+function ClaudeStatusCard() {
+  const { auth, reachable } = useClaudeAuth()
+  const connected = reachable && auth?.loggedIn
+  return (
+    <Link
+      to="/mcp"
+      className="mt-2 flex items-center gap-2.5 rounded-[12px] bg-chrome/70 px-3 py-2.5 outline-none hover:bg-chrome focus-visible:ring-2 focus-visible:ring-violet"
+    >
+      <AgentAvatar size={22} />
+      <span className="min-w-0 leading-tight">
+        <span className="block font-medium text-[13.5px] text-ink">
+          {connected ? 'Claude connected' : 'Connect Claude'}
+        </span>
+        <span className="block truncate text-[12px] text-ink-3">
+          {connected
+            ? auth?.plan
+              ? `Your Claude ${auth.plan.charAt(0).toUpperCase()}${auth.plan.slice(1)} plan`
+              : 'Your Claude plan'
+            : "Juno's chat runs on your own Claude"}
+        </span>
+      </span>
+    </Link>
   )
 }

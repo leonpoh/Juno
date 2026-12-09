@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
  * What agents remember: the notes agents keep for next time ("Acme asks for a cover letter on
- * page 3"), shown on Profile & answers so the person sees what agents know and can delete any
+ * page 3"), shown in the Vault so the person sees what agents know and can delete any
  * note. Notes never hold secrets; the server refuses codes, passwords and card numbers.
  */
 

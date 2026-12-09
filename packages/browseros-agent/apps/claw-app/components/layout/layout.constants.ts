@@ -5,7 +5,7 @@
  */
 
 /** Width of the persistent sidebar on desktop, in px. */
-export const SIDEBAR_WIDTH = 232
+export const SIDEBAR_WIDTH = 236
 
 /** Every page shares this maximum width; there is no narrow variant. */
 export const PAGE_MAX_WIDTH = 1040

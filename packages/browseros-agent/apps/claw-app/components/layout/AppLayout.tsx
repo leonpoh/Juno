@@ -4,12 +4,13 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import { ChatPanel } from '@/components/chat/ChatPanel'
+import { ConnectClaude } from '@/components/chat/ConnectClaude'
+import { JunoToolbar } from '@/components/juno/JunoToolbar'
 import {
   AnimatedSidebarInset,
   AnimatedSidebarProvider,
 } from '@/components/motion/animated-sidebar'
-import { ChatPanel } from '@/components/chat/ChatPanel'
-import { ConnectClaude } from '@/components/chat/ConnectClaude'
 import { ToastHost } from '@/modules/toast/ToastHost'
 import { AppSidebar } from './AppSidebar'
 import { SIDEBAR_WIDTH } from './layout.constants'
@@ -30,7 +31,8 @@ export function AppLayout() {
       style={{ '--sidebar-width': `${SIDEBAR_WIDTH}px` }}
     >
       <AppSidebar />
-      <AnimatedSidebarInset className="bg-transparent">
+      <AnimatedSidebarInset className="bg-paper">
+        <JunoToolbar />
         <PageTransition />
       </AnimatedSidebarInset>
       <ChatPanel />

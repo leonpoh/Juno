@@ -51,6 +51,27 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
 
+  /* Juno redesign */
+  --color-paper: var(--juno-paper);
+  --color-chrome: var(--juno-chrome);
+  --color-toolbar: var(--juno-toolbar);
+  --color-line: var(--juno-line);
+  --color-label: var(--juno-label);
+  --color-violet: var(--juno-violet);
+  --color-violet-ink: var(--juno-violet-ink);
+  --color-violet-tint: var(--juno-violet-tint);
+  --color-night: var(--juno-night);
+  --color-amber: var(--juno-amber);
+  --color-amber-ink: var(--juno-amber-ink);
+  --color-amber-tint: var(--juno-amber-tint);
+  --color-amber-line: var(--juno-amber-line);
+  --color-amber-pill: var(--juno-amber-pill);
+  --color-done-ink: var(--juno-done-ink);
+  --color-done-tint: var(--juno-done-tint);
+  --color-stop: var(--juno-stop);
+  --color-paused: var(--juno-paused);
+  --color-paused-tint: var(--juno-paused-tint);
+
   /* BrowserOS bespoke surfaces. ink-deep stays a dark chip in both themes,
      elevated in dark so it reads as raised, not lost against the page. It
      carries hardcoded white text. */
@@ -137,9 +158,9 @@
 
   /* Type families. Variable fonts get the "Variable" suffix; Newsreader is
      not currently variable so it ships as a plain family. */
-  --font-sans: "Schibsted Grotesk Variable", system-ui, sans-serif;
+  --font-sans: "Geist Variable", system-ui, sans-serif;
   --font-serif: "Newsreader", Georgia, serif;
-  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
 
   /* Shadows, via variable indirection — the structural bit.
      `@theme` values are resolved at BUILD time, so a literal colour here is
@@ -422,38 +443,38 @@ body {
   /* Shadcn tokens from stylecn/wiz (PR #16). One electric Signal Blue
      CTA on warm white, Wiz Steel foreground, Sky Tint secondary/muted/
      accent surface, Slate Border hairlines. */
-  --background: #ffffff;
-  --foreground: #393f49;
+  --background: #f6f5f2;
+  --foreground: #15161a;
   --card: #ffffff;
-  --card-foreground: #393f49;
+  --card-foreground: #15161a;
   --popover: #ffffff;
-  --popover-foreground: #393f49;
-  --primary: #0254ec;
+  --popover-foreground: #15161a;
+  --primary: #5b4bdb;
   --primary-foreground: #ffffff;
-  --secondary: #eaf1ff;
-  --secondary-foreground: #0254ec;
-  --muted: #eaf1ff;
-  --muted-foreground: #717783;
-  --accent: #0254ec;
+  --secondary: #eeebff;
+  --secondary-foreground: #4334b8;
+  --muted: #efede8;
+  --muted-foreground: #5e616b;
+  --accent: #5b4bdb;
   --accent-foreground: #ffffff;
-  --destructive: #e11d48;
+  --destructive: #b42318;
   --destructive-foreground: #ffffff;
-  --border: #cbd5e1;
-  --input: #cbd5e1;
-  --ring: #0254ec;
-  --chart-1: #0254ec;
-  --chart-2: #0042ca;
-  --chart-3: #f5b957;
+  --border: #e3e0d9;
+  --input: #e3e0d9;
+  --ring: #5b4bdb;
+  --chart-1: #5b4bdb;
+  --chart-2: #4334b8;
+  --chart-3: #e08a00;
   --chart-4: #f7cad5;
-  --chart-5: #717783;
-  --sidebar: #ffffff;
-  --sidebar-foreground: #393f49;
-  --sidebar-primary: #0254ec;
+  --chart-5: #5e616b;
+  --sidebar: #fbfaf8;
+  --sidebar-foreground: #15161a;
+  --sidebar-primary: #5b4bdb;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #eaf1ff;
-  --sidebar-accent-foreground: #0254ec;
-  --sidebar-border: #cbd5e1;
-  --sidebar-ring: #0254ec;
+  --sidebar-accent: #eeebff;
+  --sidebar-accent-foreground: #4334b8;
+  --sidebar-border: #e3e0d9;
+  --sidebar-ring: #5b4bdb;
 
   /* shadcn's base radius, read only by vendored calc() offsets. Every
      rounded-* class comes from the explicit ramp in @theme instead. */
@@ -481,37 +502,37 @@ body {
      Slate Border stays the divider. ink-deep keeps the deep navy so
      dark-strip surfaces (terminal blocks, viewport pills) still read
      as one unified elevated chip in both themes. */
-  --bg-canvas: #f9fbff;
-  --bg-sunken: #dae5ff;
-  --card-tint: #f5f8ff;
-  --ink-deep: #01123f;
+  --bg-canvas: #f6f5f2;
+  --bg-sunken: #e8e6e0;
+  --card-tint: #fbfaf8;
+  --ink-deep: #1b1838;
   --mcp-endpoint: #0454ec;
-  --border-2: #dae5ff;
+  --border-2: #ece9e2;
   /* --border-strong is a real step deeper than --border so it has
      visual weight when used on elevated panels, focused inputs, or
      section separators. Was #cbd5e1 (identical to --border) after
      the wiz palette adoption; restored the two-step border chain. */
-  --border-strong: #94a3b8;
+  --border-strong: #a9a59c;
 
   /* Elevated Sky Tint step so alternate rows, section rails, hover
      states, and bg-sunken can differentiate from the base --muted
      value. Without this, five semantic layers collapse into one
      Sky Tint plateau. */
-  --sky-tint-2: #dae5ff;
+  --sky-tint-2: #e4e0ff;
 
   /* Consistent surround for embedded media (thumbnails of real
      websites, replay viewport). Transparent in light so nothing
      changes; dark mode paints a scrim behind media so bright
      embedded content does not dominate. */
   --media-scrim: transparent;
-  --ink: #393f49;
-  --ink-2: #575d69;
-  --ink-3: #717783;
-  --ink-4: #9aa1ae;
-  --accent-2: #0042ca;
-  --accent-ink: #0143c4;
-  --accent-tint: #eaf1ff;
-  --accent-tint-2: #d3e2ff;
+  --ink: #15161a;
+  --ink-2: #3b3d45;
+  --ink-3: #5e616b;
+  --ink-4: #8a8d96;
+  --accent-2: #4334b8;
+  --accent-ink: #4334b8;
+  --accent-tint: #eeebff;
+  --accent-tint-2: #e4e0ff;
   --cyanotype-blue: #0043cd;
   --cyanotype-blue-hover: #0036a6;
   /* Ink pair for the saturated cobalt plate. Same value in both themes: the
@@ -534,8 +555,8 @@ body {
   --cyanotype-live-ink: #04331d;
   --cyanotype-live-text: #00713e;
   --cyanotype-error: #c2123c;
-  --green: #16a34a;
-  --green-tint: #e6f6ec;
+  --green: #2e9e6a;
+  --green-tint: #e3f4ec;
   --amber: hsl(35 85% 42%);
   --amber-tint: hsl(42 90% 94%);
   --red: #e11d48;
@@ -560,6 +581,30 @@ body {
   --ledger-ink: #0c2742;
   --ledger-ink-2: #4a6480;
   --ledger-ink-3: #5f7794;
+  /* Juno redesign tokens (approved 9 Dec 2026) */
+  --juno-paper: #f6f5f2;
+  --juno-surface: #ffffff;
+  --juno-chrome: #e8e6e0;
+  --juno-toolbar: #fbfaf8;
+  --juno-line: #e3e0d9;
+  --juno-ink: #15161a;
+  --juno-ink-2: #3b3d45;
+  --juno-muted: #5e616b;
+  --juno-label: #686b75;
+  --juno-violet: #5b4bdb;
+  --juno-violet-ink: #4334b8;
+  --juno-violet-tint: #eeebff;
+  --juno-night: #1b1838;
+  --juno-amber: #e08a00;
+  --juno-amber-ink: #7a4300;
+  --juno-amber-tint: #fff8ec;
+  --juno-amber-line: #f2c98a;
+  --juno-amber-pill: #ffe7c2;
+  --juno-done-ink: #1e6b47;
+  --juno-done-tint: #e3f4ec;
+  --juno-stop: #b42318;
+  --juno-paused: #a9a59c;
+  --juno-paused-tint: #eceae5;
 }
 /* Gray theme values — the product calls this "Gray", the stored value and the
    compiled seam stay `dark`. The neutral chain is measured, not eyeballed:

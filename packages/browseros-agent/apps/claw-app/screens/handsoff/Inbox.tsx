@@ -18,11 +18,28 @@
  * Keyboard: J and K move, Enter does the main action.
  */
 
-import { CheckCircle2, Crosshair, ExternalLink } from 'lucide-react'
+import {
+  CheckCircle2,
+  ChevronRight,
+  Crosshair,
+  ExternalLink,
+  Lock,
+} from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
+import {
+  JunoPageTitle,
+  SectionLabel,
+  StateDot,
+  StatePill,
+} from '@/components/juno/JunoParts'
+import {
+  agentNames,
+  askShortcut,
+  type JunoState,
+  sentence,
+} from '@/components/juno/juno.helpers'
 import { Page } from '@/components/layout/Page'
-import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
@@ -33,6 +50,7 @@ import {
   useDecideBatch,
   useHandsoffLive,
   useShowItem,
+  useSteps,
 } from '@/modules/handsoff/handsoff.api'
 import {
   ago,
@@ -51,7 +69,6 @@ export function Inbox() {
   useHandsoffLive()
   const inbox = useAllowInbox()
   const [params, setParams] = useSearchParams()
-  const only = params.get('lane') as Lane | null
   const errand = params.get('errand')
   const items = useMemo(
     () =>
@@ -61,51 +78,44 @@ export function Inbox() {
     [inbox.data, errand],
   )
   const lanes = byLane(items)
-  const shown = LANES.filter((l) => !only || l.lane === only)
-  const flat = shown.flatMap((l) => lanes[l.lane])
-  const [focus, setFocus] = useState(0)
+  const order: Lane[] = ['do', 'approve', 'answer', 'updates']
+  const flat = order.flatMap((lane) => lanes[lane])
+  const wanted = params.get('item')
+  const selected = flat.find((i) => i.id === wanted) ?? flat[0]
+  const needsYou = flat.filter(
+    (i) => i.lane !== 'updates' && i.state === 'pending',
+  ).length
+
+  const select = (id: string) => {
+    const next = new URLSearchParams(params)
+    next.set('item', id)
+    setParams(next, { replace: true })
+  }
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
       if (target?.closest('input, textarea, select')) return
-      if (event.key === 'j') setFocus((f) => Math.min(flat.length - 1, f + 1))
-      if (event.key === 'k') setFocus((f) => Math.max(0, f - 1))
+      const at = flat.findIndex((i) => i.id === selected?.id)
+      if (event.key === 'j' && at < flat.length - 1) select(flat[at + 1].id)
+      if (event.key === 'k' && at > 0) select(flat[at - 1].id)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [flat.length])
+  })
 
   return (
     <Page>
-      <PageHeader
+      <JunoPageTitle
         title="Inbox"
-        lede="Everything your agents need from you, in one place. Do your part and they carry on by themselves."
+        subtitle={
+          needsYou === 0
+            ? 'Nothing needs you right now.'
+            : `${needsYou} ${needsYou === 1 ? 'thing needs' : 'things need'} you. Your agents carry on by themselves once you've done your part.`
+        }
       />
-      <div
-        role="tablist"
-        aria-label="Lanes"
-        className="mb-5 flex flex-wrap gap-1.5"
-      >
-        <LaneTab
-          label="All"
-          count={items.filter((i) => i.lane !== 'updates').length}
-          active={!only}
-          onClick={() => setParams({})}
-        />
-        {LANES.map((l) => (
-          <LaneTab
-            key={l.lane}
-            label={l.label}
-            count={lanes[l.lane].length}
-            active={only === l.lane}
-            quiet={l.lane === 'updates'}
-            onClick={() => setParams({ lane: l.lane })}
-          />
-        ))}
-      </div>
       {errand && (
-        <p className="mb-4 text-muted-foreground text-sm">
+        <p className="mb-4 text-[14px] text-ink-3">
           Showing one errand's items.{' '}
           <button
             type="button"
@@ -116,104 +126,80 @@ export function Inbox() {
           </button>
         </p>
       )}
-      {inbox.isSuccess && flat.length === 0 && (
-        <div className="flex items-center gap-3 rounded-xl border border-dashed p-6">
-          <CheckCircle2 className="size-5 text-emerald-600" />
-          <p className="text-sm">Nothing needs you right now.</p>
+      {inbox.isSuccess && flat.length === 0 ? (
+        <div className="flex items-center gap-3 rounded-[14px] border border-line bg-card p-6">
+          <CheckCircle2 className="size-5 text-done-ink" />
+          <p className="text-[14px] text-ink-2">
+            Nothing needs you right now. Asks from your agents show up here.
+          </p>
+        </div>
+      ) : (
+        <div className="grid items-start gap-5 lg:grid-cols-[340px_1fr]">
+          <nav
+            aria-label="Asks"
+            className="overflow-hidden rounded-[14px] border border-line bg-card"
+          >
+            {order.map((lane) =>
+              lanes[lane].length === 0 ? null : (
+                <LaneList
+                  key={lane}
+                  lane={lane}
+                  items={lanes[lane]}
+                  selectedId={selected?.id}
+                  onSelect={select}
+                />
+              ),
+            )}
+          </nav>
+          {selected && (
+            <ItemCard key={selected.id} item={selected} detail focused />
+          )}
         </div>
       )}
-      <div className="grid gap-7">
-        {shown.map(({ lane, label, lede }) =>
-          lanes[lane].length === 0 ? null : (
-            <LaneSection
-              key={lane}
-              lane={lane}
-              label={label}
-              lede={lede}
-              items={lanes[lane]}
-              focusedId={flat[focus]?.id}
-            />
-          ),
-        )}
-      </div>
     </Page>
   )
 }
 
-function LaneTab({
-  label,
-  count,
-  active,
-  quiet,
-  onClick,
-}: {
-  label: string
-  count: number
-  active: boolean
-  quiet?: boolean
-  onClick: () => void
-}) {
-  return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={active}
-      onClick={onClick}
-      className={cn(
-        'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm',
-        active
-          ? 'border-primary bg-primary text-primary-foreground'
-          : 'bg-card',
-      )}
-    >
-      {label}
-      {count > 0 && (
-        <span
-          className={cn(
-            'rounded-full px-1.5 text-xs tabular-nums',
-            active
-              ? 'bg-background/20'
-              : quiet
-                ? 'bg-muted text-muted-foreground'
-                : 'bg-amber-500/20 text-amber-800 dark:text-amber-200',
-          )}
-        >
-          {count}
-        </span>
-      )}
-    </button>
-  )
+const LANE_STATE: Record<Lane, JunoState> = {
+  do: 'needs-you',
+  approve: 'needs-you',
+  answer: 'needs-you',
+  updates: 'done',
 }
 
-function LaneSection({
+function LaneList({
   lane,
-  label,
-  lede,
   items,
-  focusedId,
+  selectedId,
+  onSelect,
 }: {
   lane: Lane
-  label: string
-  lede: string
   items: AllowItem[]
-  focusedId?: string
+  selectedId?: string
+  onSelect: (id: string) => void
 }) {
   const batch = useDecideBatch()
-  // Only approvals that may be decided together: never payments or submissions (they offer
-  // "once" only and each one is read on its own), never hands-on items.
+  const label = LANES.find((l) => l.lane === lane)?.label ?? lane
+  // Only approvals that may be decided together: never payments or submissions.
   const batchable =
     lane === 'approve' &&
     items.length > 1 &&
     items.every((i) => i.rememberOptions.length > 1)
   return (
-    <section aria-label={label}>
-      <header className="mb-2 flex flex-wrap items-baseline gap-3">
-        <h2 className="font-semibold">{label}</h2>
-        <span className="text-muted-foreground text-sm">{lede}</span>
+    <section
+      aria-label={label}
+      className="border-line border-b last:border-b-0"
+    >
+      <header className="flex items-center gap-2 px-4 pt-3 pb-1.5">
+        <SectionLabel>{label}</SectionLabel>
+        <span className="text-[12px] text-ink-3 tabular-nums">
+          {items.length}
+        </span>
         <span className="flex-1" />
         {batchable && (
-          <Button
-            size="sm"
+          <button
+            type="button"
+            className="text-[12.5px] text-violet-ink underline-offset-4 hover:underline"
             onClick={() =>
               batch.mutate({
                 ids: items.map((i) => i.id),
@@ -222,12 +208,12 @@ function LaneSection({
             }
           >
             Approve all {items.length}
-          </Button>
+          </button>
         )}
         {lane === 'updates' && (
-          <Button
-            size="sm"
-            variant="ghost"
+          <button
+            type="button"
+            className="text-[12.5px] text-ink-3 underline-offset-4 hover:underline"
             onClick={() =>
               batch.mutate({
                 ids: items.map((i) => i.id),
@@ -236,15 +222,66 @@ function LaneSection({
             }
           >
             Mark all seen
-          </Button>
+          </button>
         )}
       </header>
-      <div className="grid gap-2">
+      <ul className="pb-1.5">
         {items.map((item) => (
-          <ItemCard key={item.id} item={item} focused={focusedId === item.id} />
+          <li key={item.id}>
+            <button
+              type="button"
+              aria-current={item.id === selectedId ? 'true' : undefined}
+              onClick={() => onSelect(item.id)}
+              className={cn(
+                'flex w-full items-start gap-2.5 px-4 py-2.5 text-left outline-none hover:bg-paper focus-visible:ring-2 focus-visible:ring-violet focus-visible:ring-inset',
+                item.id === selectedId && 'bg-violet-tint hover:bg-violet-tint',
+                item.state === 'later' && 'opacity-70',
+              )}
+            >
+              <span className="mt-1.5">
+                <StateDot state={LANE_STATE[lane]} />
+              </span>
+              <span className="min-w-0">
+                <span className="block font-medium text-[14px] text-ink leading-snug">
+                  {item.headline}
+                </span>
+                <span className="mt-0.5 block truncate text-[12.5px] text-ink-3">
+                  {agentNames(item.agents)} · {ago(item.createdMs)}
+                  {item.site ? ` · ${item.site}` : ''}
+                </span>
+              </span>
+            </button>
+          </li>
         ))}
-      </div>
+      </ul>
     </section>
+  )
+}
+
+/** The last few things the agent did before it asked, oldest first. */
+function HowItGotHere({ item }: { item: AllowItem }) {
+  const steps = useSteps(item.errand, item.sessions[0])
+  const recent = (steps.data?.steps ?? [])
+    .filter((step) => step.atMs <= item.createdMs + 2000)
+    .sort((a, b) => a.atMs - b.atMs)
+    .slice(-5)
+  if (recent.length === 0) return null
+  return (
+    <div className="mt-5">
+      <SectionLabel className="mb-2">How it got here</SectionLabel>
+      <ol className="flex flex-wrap items-center gap-1.5 text-[13px]">
+        {recent.map((step, index) => (
+          <li key={step.id} className="flex items-center gap-1.5">
+            {index > 0 && (
+              <ChevronRight aria-hidden className="size-3.5 text-ink-3" />
+            )}
+            <span className="rounded-full bg-paper px-2.5 py-1 text-ink-2">
+              {sentence(step.step || step.why || step.action)}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
   )
 }
 
@@ -253,11 +290,16 @@ export function ItemCard({
   item,
   focused = false,
   compact = false,
+  detail = false,
 }: {
   item: AllowItem
   focused?: boolean
   compact?: boolean
+  /** The Inbox's right-hand pane: big headline, the exact button, fact tiles, how it got here. */
+  detail?: boolean
 }) {
+  const navigate = useNavigate()
+  const shortcut = askShortcut(item)
   const decide = useDecide()
   const show = useShowItem()
   const [remember, setRemember] = useState<Remember | undefined>(
@@ -283,6 +325,10 @@ export function ItemCard({
   }
 
   const main = async () => {
+    if (shortcut) {
+      navigate(shortcut.to)
+      return
+    }
     if (isUpdate) {
       send({ action: 'done' })
       return
@@ -316,30 +362,50 @@ export function ItemCard({
     return () => window.removeEventListener('keydown', onKey)
   })
 
+  const facts = detail ? item.values.slice(0, 3) : []
+  const rest = detail ? item.values.slice(3) : item.values
   return (
     <article
       className={cn(
-        'rounded-xl border bg-card p-4',
-        focused && 'ring-2 ring-primary/40',
+        'rounded-[14px] border border-line bg-card',
+        detail ? 'p-6' : 'p-4',
+        focused && !detail && 'ring-2 ring-violet/40',
         item.state === 'later' && 'opacity-70',
-        isUpdate && 'bg-muted/30',
+        isUpdate && !detail && 'bg-paper',
       )}
     >
-      <div className="flex flex-wrap items-start gap-3">
+      {detail && (
+        <StatePill state={isUpdate ? 'done' : 'needs-you'}>
+          {isUpdate ? 'Update' : LANES.find((l) => l.lane === item.lane)?.label}
+        </StatePill>
+      )}
+      <div className={cn('flex flex-wrap items-start gap-3', detail && 'mt-3')}>
         <div className="min-w-0 flex-1">
-          <h3 className="font-semibold">{item.headline}</h3>
-          <p className="mt-0.5 text-muted-foreground text-xs">
-            {item.agents.join(', ')}
+          <h3
+            className={cn(
+              'font-semibold text-ink',
+              detail ? 'text-[22px] tracking-[-0.01em]' : 'text-[15px]',
+            )}
+          >
+            {item.headline}
+          </h3>
+          <p
+            className={cn(
+              'mt-1 text-ink-3',
+              detail ? 'text-[14px]' : 'text-[12.5px]',
+            )}
+          >
+            {agentNames(item.agents)}
             {item.waitingCount > 1 && ` · ${item.waitingCount} waiting on this`}
             {' · '}
             {ago(item.createdMs)}
             {item.site && ` · ${item.site}`}
           </p>
           {!compact && item.detail && (
-            <p className="mt-2 text-sm">{item.detail}</p>
+            <p className="mt-3 text-[14.5px] text-ink-2">{item.detail}</p>
           )}
-          {item.target?.name && item.kind === 'approve' && (
-            <p className="mt-1 text-muted-foreground text-xs">
+          {!detail && item.target?.name && item.kind === 'approve' && (
+            <p className="mt-1 text-[12.5px] text-ink-3">
               On the page: the "{item.target.name}" {item.target.role ?? ''}
             </p>
           )}
@@ -349,29 +415,59 @@ export function ItemCard({
             href={item.url}
             target="_blank"
             rel="noreferrer"
-            className="text-muted-foreground hover:text-foreground"
+            className="text-ink-3 hover:text-ink"
             aria-label="Open the page"
           >
             <ExternalLink className="size-4" />
           </a>
         )}
       </div>
-      {!compact && item.values.length > 0 && (
-        <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-lg bg-muted/50 p-3 text-sm">
-          {item.values.map((v) => (
+      {detail && item.target?.name && (
+        <div className="mt-5 rounded-[12px] bg-paper p-4">
+          <SectionLabel className="mb-2.5">
+            The exact button the agent will press
+          </SectionLabel>
+          <span className="inline-flex items-center gap-2 rounded-[8px] border-2 border-amber border-dashed bg-card px-4 py-2 font-semibold text-[14.5px] text-ink">
+            <Lock aria-hidden className="size-4 text-amber" />
+            {item.target.name}
+          </span>
+          <p className="mt-2 text-[13px] text-ink-3">
+            Locked until you approve. Show me rings it in the tab.
+          </p>
+        </div>
+      )}
+      {facts.length > 0 && (
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          {facts.map((v) => (
+            <div
+              key={`${v.label}-${v.value}`}
+              className="rounded-[12px] border border-line p-3.5"
+            >
+              <p className="text-[12.5px] text-ink-3">{v.label}</p>
+              <p className="mt-1 whitespace-pre-wrap break-words font-semibold text-[16px] text-ink">
+                {v.value}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
+      {!compact && rest.length > 0 && (
+        <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-[10px] bg-paper p-3 text-[14px]">
+          {rest.map((v) => (
             <div key={`${v.label}-${v.value}`} className="contents">
-              <dt className="text-muted-foreground">{v.label}</dt>
+              <dt className="text-ink-3">{v.label}</dt>
               <dd className="whitespace-pre-wrap break-words">{v.value}</dd>
             </div>
           ))}
         </dl>
       )}
+      {detail && <HowItGotHere item={item} />}
       {item.cannotUndo && (
-        <p className="mt-2 font-medium text-rose-700 text-xs dark:text-rose-300">
+        <p className="mt-3 font-medium text-[13px] text-stop">
           {item.cannotUndo}
         </p>
       )}
-      {item.kind === 'answer' && (
+      {item.kind === 'answer' && !shortcut && (
         <Input
           className="mt-3"
           value={answer}
@@ -379,16 +475,21 @@ export function ItemCard({
           placeholder="Your answer (saved, so you're only asked once)"
         />
       )}
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+      <div
+        className={cn(
+          'flex flex-wrap items-center gap-2',
+          detail ? 'mt-6' : 'mt-3',
+        )}
+      >
         <Button
           variant={isUpdate ? 'outline' : 'default'}
           onClick={() => void main()}
           disabled={decide.isPending}
         >
-          {handsOn && <Crosshair />}
-          {handsOn ? 'Show me' : item.mainAction}
+          {handsOn && !shortcut && <Crosshair />}
+          {shortcut ? shortcut.label : handsOn ? 'Show me' : item.mainAction}
         </Button>
-        {!handsOn && !isUpdate && canShow && (
+        {!handsOn && !isUpdate && canShow && !shortcut && (
           <Button
             variant="outline"
             onClick={() => void showMe()}
@@ -397,7 +498,7 @@ export function ItemCard({
             <Crosshair /> Show me
           </Button>
         )}
-        {item.rememberOptions.length > 1 && !isUpdate && (
+        {item.rememberOptions.length > 1 && !isUpdate && !shortcut && (
           <select
             className="h-9 rounded-md border bg-background px-2 text-sm"
             value={remember}
@@ -411,7 +512,7 @@ export function ItemCard({
             ))}
           </select>
         )}
-        {handsOn && item.kind !== 'access' && (
+        {handsOn && item.kind !== 'access' && !shortcut && (
           <Button variant="outline" onClick={() => send({ action: 'done' })}>
             I've done it
           </Button>

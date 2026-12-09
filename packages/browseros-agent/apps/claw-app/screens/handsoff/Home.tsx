@@ -12,102 +12,75 @@
  */
 
 import {
-  ArrowRight,
   BriefcaseBusiness,
   Hand,
-  Inbox,
-  OctagonX,
   Pause,
   Play,
   Send,
   Trash2,
 } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link } from 'react-router'
+import { JunoPageTitle, SectionLabel } from '@/components/juno/JunoParts'
+import { LiveNow } from '@/components/juno/LiveNow'
+import { NeedsYouHero, pendingAsks } from '@/components/juno/NeedsYouHero'
 import { Page } from '@/components/layout/Page'
-import { PageHeader } from '@/components/layout/PageHeader'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
-import { apiBaseUrl } from '@/modules/api/client'
+import { useLiveSessions } from '@/modules/api/audit.hooks'
 import {
   useAllowInbox,
   useErrandAction,
   useHandsoffLive,
   useJobs,
   useMission,
-  useStopAll,
 } from '@/modules/handsoff/handsoff.api'
 import {
   ago,
   budgetLeft,
-  byLane,
   errandProgress,
 } from '@/modules/handsoff/handsoff.helpers'
 import type { AgentStatus, ErrandCard } from '@/modules/handsoff/handsoff.types'
 import { ComingUp } from './ComingUp'
-import { ItemCard } from './Inbox'
 import { StatusPill } from './StatusPill'
 import { Watching } from './Watching'
 
 export function Home() {
   useHandsoffLive()
   const mission = useMission()
-  const stopAll = useStopAll()
-  const navigate = useNavigate()
+  const live = useLiveSessions({ refetchInterval: 5000 })
+  const inbox = useAllowInbox()
   const errands = mission.data?.errands ?? []
   const open = errands.filter((e) => e.status !== 'done')
   const done = errands.filter((e) => e.status === 'done')
-  const needsYou = mission.data?.needsYou ?? 0
+  const running = Math.max(open.length, live.data?.items.length ?? 0)
+  const needsYou = pendingAsks(inbox.data?.groups).length
   return (
     <Page>
-      <PageHeader
-        title="Home"
-        lede="What your agents are doing, and the few things only you can do."
-        actions={
-          <div className="flex items-center gap-2">
-            <Button
-              variant={needsYou > 0 ? 'default' : 'outline'}
-              onClick={() => navigate('/inbox')}
-            >
-              <Inbox />
-              Inbox
-              {needsYou > 0 && (
-                <span className="ml-1 rounded-full bg-background/20 px-1.5 text-xs">
-                  {needsYou}
-                </span>
-              )}
-            </Button>
-            <Button
-              variant="destructive"
-              disabled={open.length === 0 || stopAll.isPending}
-              onClick={() => stopAll.mutate(undefined)}
-            >
-              <OctagonX />
-              Stop all
-            </Button>
-          </div>
-        }
-      />
+      <JunoPageTitle title="Home" subtitle={homeLine(running, needsYou)} />
       {mission.isError && (
         <p className="text-muted-foreground text-sm">
           Juno's service isn't answering yet. It starts with the browser.
         </p>
       )}
-      <NeedsYouStrip />
-      {mission.isSuccess && errands.length === 0 && <EmptyState />}
-      <section aria-label="Errands" className="grid gap-3">
-        {open.map((errand) => (
-          <ErrandCardView key={errand.id} errand={errand} />
-        ))}
-      </section>
+      <NeedsYouHero />
+      <LiveNow />
+      {mission.isSuccess && running === 0 && needsYou === 0 && <EmptyState />}
+      {open.length > 0 && (
+        <section aria-label="Errands" className="mt-8 grid gap-3">
+          <SectionLabel>Errands</SectionLabel>
+          {open.map((errand) => (
+            <ErrandCardView key={errand.id} errand={errand} />
+          ))}
+        </section>
+      )}
       <LooseJobs errands={errands} />
       <ComingUp />
       <Watching />
-      {open.some((e) => e.agents.length > 0) && <GlanceWall errands={open} />}
       {done.length > 0 && (
         <section aria-label="Done" className="mt-8 grid gap-3">
-          <h2 className="font-semibold text-muted-foreground text-sm">Done</h2>
+          <SectionLabel>Done</SectionLabel>
           {done.map((errand) => (
             <ErrandCardView key={errand.id} errand={errand} />
           ))}
@@ -115,6 +88,17 @@ export function Home() {
       )}
     </Page>
   )
+}
+
+/** "2 errands running. 4 things need you, the first one is below." */
+export function homeLine(running: number, needsYou: number): string {
+  const tasks =
+    running === 0
+      ? 'Nothing running right now.'
+      : `${running} ${running === 1 ? 'task' : 'tasks'} running.`
+  if (needsYou === 0) return `${tasks} Nothing needs you.`
+  if (needsYou === 1) return `${tasks} 1 thing needs you, below.`
+  return `${tasks} ${needsYou} things need you, the first one is below.`
 }
 
 /** Jobs found outside any errand still need a way in: a quiet link to the board. */
@@ -136,56 +120,14 @@ function LooseJobs({ errands }: { errands: ErrandCard[] }) {
   )
 }
 
-const STRIP_SIZE = 3
-
-/**
- * The needs-you strip: the oldest few Approve, Do and Answer items, decided right here. Updates
- * never appear; the rest wait in the Inbox.
- */
-function NeedsYouStrip() {
-  const inbox = useAllowInbox()
-  const items = (inbox.data?.groups ?? []).flatMap((g) => g.items)
-  const lanes = byLane(items.filter((item) => item.state === 'pending'))
-  const urgent = [...lanes.approve, ...lanes.do, ...lanes.answer]
-  if (urgent.length === 0) return null
-  return (
-    <section
-      aria-label="Needs you"
-      className="mb-6 rounded-2xl border border-amber-500/40 bg-amber-500/5 p-4"
-    >
-      <header className="mb-3 flex items-center gap-2">
-        <Hand className="size-4 text-amber-700 dark:text-amber-300" />
-        <h2 className="font-semibold">Needs you</h2>
-        <span className="text-muted-foreground text-sm">
-          {urgent.length} {urgent.length === 1 ? 'thing' : 'things'}
-        </span>
-        <span className="flex-1" />
-        {urgent.length > STRIP_SIZE && (
-          <Link
-            to="/inbox"
-            className="inline-flex items-center gap-1 text-sm underline-offset-4 hover:underline"
-          >
-            All in Inbox <ArrowRight className="size-3.5" />
-          </Link>
-        )}
-      </header>
-      <div className="grid gap-2">
-        {urgent.slice(0, STRIP_SIZE).map((item) => (
-          <ItemCard key={item.id} item={item} compact />
-        ))}
-      </div>
-    </section>
-  )
-}
-
 function EmptyState() {
   return (
-    <div className="rounded-xl border border-dashed p-8 text-center">
-      <p className="font-medium">No errands yet</p>
-      <p className="mt-1 text-muted-foreground text-sm">
-        Ask your agent for an errand, for example "find 10 product roles in
-        Singapore that fit my CV and apply to the best ones". It reports here as
-        it works, and asks you in the Inbox.
+    <div className="rounded-[14px] border border-line bg-card p-8 text-center">
+      <p className="font-semibold text-[16px] text-ink">Nothing running</p>
+      <p className="mx-auto mt-1 max-w-[520px] text-[14px] text-ink-3">
+        Tell Claude what to do in the chat, for example "find 10 product roles
+        in Singapore that fit my CV and apply to the best ones". You'll see it
+        work here, live, and it asks you before paying or submitting.
       </p>
     </div>
   )
@@ -393,55 +335,5 @@ export function AgentDetail({ agent }: { agent: AgentStatus }) {
           ))}
       </ol>
     </div>
-  )
-}
-
-/**
- * Glance wall: live thumbnails of every agent's page, colour-coded by status, with a one-line
- * status. Clicking opens the agent's task page, where the person can watch and take over.
- */
-function GlanceWall({ errands }: { errands: ErrandCard[] }) {
-  const base = apiBaseUrl()
-  const tick = Math.floor(Date.now() / 5000)
-  const tiles = errands.flatMap((errand) =>
-    errand.agents.map((agent) => ({ errand, agent })),
-  )
-  return (
-    <section aria-label="Glance wall" className="mt-8">
-      <h2 className="mb-3 font-semibold text-muted-foreground text-sm">
-        Glance wall
-      </h2>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
-        {tiles.map(({ errand, agent }) => (
-          <Link
-            key={agent.session}
-            to={`/audit/${encodeURIComponent(agent.session)}`}
-            className={cn(
-              'group relative overflow-hidden rounded-lg border ring-2 ring-transparent',
-              errand.status === 'needs_you' && 'ring-amber-500/60',
-              errand.status === 'working' && 'ring-sky-500/40',
-              errand.status === 'stopped' && 'ring-rose-500/40',
-            )}
-          >
-            <img
-              alt=""
-              className="aspect-video w-full bg-muted object-cover object-top"
-              src={`${base}/api/v1/sessions/${encodeURIComponent(agent.session)}/preview?t=${tick}`}
-            />
-            {errand.status === 'needs_you' && (
-              <span className="absolute top-2 right-2 rounded-full bg-amber-500 px-2 py-0.5 font-semibold text-[11px] text-white">
-                Needs you
-              </span>
-            )}
-            <div className="p-2">
-              <p className="truncate font-medium text-xs">{agent.agent}</p>
-              <p className="truncate text-muted-foreground text-xs">
-                {agent.step}
-              </p>
-            </div>
-          </Link>
-        ))}
-      </div>
-    </section>
   )
 }

@@ -75,7 +75,7 @@ async fn list(handsoff: &Handsoff) -> CallToolResult {
     text(
         json!({"files": files}),
         if count == 0 {
-            "No files yet. Ask the person to add their CV in Profile & answers with juno_ask kind \"permission\".".to_string()
+            "No files yet. Ask the person to add their CV in the Vault with juno_ask kind \"answer\".".to_string()
         } else {
             format!("{count} file(s) you may upload.")
         },

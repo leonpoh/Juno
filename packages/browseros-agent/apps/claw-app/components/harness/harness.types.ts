@@ -39,7 +39,7 @@ function asHarness(name: string | undefined): Harness | undefined {
 // "codex") when it cannot tell the exact app; these are the ones we can draw.
 const AGENT_PREFIXES: Record<string, { harness: Harness; name: string }> = {
   claude: { harness: 'Claude Code', name: 'Claude' },
-  'claude-code': { harness: 'Claude Code', name: 'Claude Code' },
+  'claude-code': { harness: 'Claude Code', name: 'Claude' },
   codex: { harness: 'Codex', name: 'Codex' },
   cursor: { harness: 'Cursor', name: 'Cursor' },
   opencode: { harness: 'OpenCode', name: 'OpenCode' },
@@ -61,7 +61,8 @@ export function agentIdentity(
   label: string | undefined,
 ): AgentIdentity {
   const exact = asHarness(harness)
-  if (exact) return { harness: exact, name: exact }
+  if (exact)
+    return { harness: exact, name: exact === 'Claude Code' ? 'Claude' : exact }
   const raw = (label ?? '').trim()
   const known = AGENT_PREFIXES[raw.toLowerCase()]
   if (known) return known

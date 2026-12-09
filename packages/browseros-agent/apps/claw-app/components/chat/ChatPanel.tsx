@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { MessageResponse } from '@/components/ai-elements/message'
+import { AgentAvatar } from '@/components/juno/JunoParts'
 import { cn } from '@/lib/utils'
 import { useAllowInbox } from '@/modules/handsoff/handsoff.api'
 import { byLane } from '@/modules/handsoff/handsoff.helpers'
@@ -137,17 +138,22 @@ export function ChatPanel() {
   return (
     <aside
       aria-label="Chat"
-      className="sticky top-0 flex h-svh w-[360px] shrink-0 flex-col border-border border-l bg-sidebar"
+      className="sticky top-0 flex h-svh w-[360px] shrink-0 flex-col border-line border-l bg-card"
     >
-      <header className="flex items-center gap-2 border-border border-b px-4 py-3">
-        <div className="min-w-0 flex-1">
-          <p className="font-semibold text-[15px] text-ink">Chat</p>
-          <p className="truncate text-[12px] text-muted-foreground">
-            {chat.connected
-              ? 'Tell your agent what to do in the browser'
-              : 'Chat is starting…'}
-          </p>
-        </div>
+      <header className="flex items-center gap-2 border-line border-b px-4 py-3">
+        <p className="font-semibold text-[16px] text-ink">Chat</p>
+        <span
+          className="inline-flex items-center gap-1.5 rounded-full bg-paper px-2.5 py-1 text-[13px] text-ink-2"
+          title={
+            chat.connected
+              ? 'Claude, on your own Claude plan'
+              : 'Chat is starting'
+          }
+        >
+          <AgentAvatar size={16} tint="transparent" />
+          Claude
+        </span>
+        <span className="flex-1" />
         <button
           type="button"
           onClick={() => chat.fresh()}
@@ -179,7 +185,13 @@ export function ChatPanel() {
             </p>
           </div>
         ) : (
-          chat.items.map((item) => <Bubble key={item.id} item={item} />)
+          segments(chat.items).map((segment) =>
+            segment.kind === 'steps' ? (
+              <StepCard key={segment.items[0].id} items={segment.items} />
+            ) : (
+              <Bubble key={segment.item.id} item={segment.item} />
+            ),
+          )
         )}
         <AsksInChat sinceMs={chat.startedMs} />
         {chat.busy && (
@@ -194,8 +206,8 @@ export function ChatPanel() {
         <div ref={endRef} />
       </div>
 
-      <form onSubmit={submit} className="border-border border-t p-3">
-        <div className="flex items-end gap-2 rounded-xl border border-border bg-card p-2 focus-within:border-primary">
+      <form onSubmit={submit} className="p-3">
+        <div className="flex items-end gap-2 rounded-[14px] border border-line bg-card p-2.5 shadow-[0_1px_2px_rgb(0_0_0/0.04)] focus-within:border-violet">
           <textarea
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
@@ -206,7 +218,7 @@ export function ChatPanel() {
               }
             }}
             rows={2}
-            placeholder="Tell your agent what to do…"
+            placeholder="Tell Claude what to do…"
             aria-label="Message"
             className="max-h-40 min-h-[44px] flex-1 resize-none bg-transparent px-1 text-[14px] outline-none placeholder:text-muted-foreground"
           />
@@ -216,7 +228,7 @@ export function ChatPanel() {
               onClick={() => chat.stop()}
               title="Stop"
               aria-label="Stop"
-              className="rounded-lg bg-ink-3 p-2 text-white"
+              className="grid size-9 place-items-center rounded-full bg-ink-3 text-white"
             >
               <Square aria-hidden className="size-4" />
             </button>
@@ -226,7 +238,7 @@ export function ChatPanel() {
               disabled={!draft.trim()}
               title="Send"
               aria-label="Send"
-              className="rounded-lg bg-primary p-2 text-primary-foreground disabled:opacity-40"
+              className="grid size-9 place-items-center rounded-full bg-violet text-white disabled:opacity-40"
             >
               <ArrowUp aria-hidden className="size-4" />
             </button>
@@ -237,10 +249,63 @@ export function ChatPanel() {
   )
 }
 
+type Segment =
+  | { kind: 'steps'; items: ChatItem[] }
+  | { kind: 'one'; item: ChatItem }
+
+/** Runs of tool steps become one step card; everything else stays a message. */
+function segments(items: ChatItem[]): Segment[] {
+  const out: Segment[] = []
+  for (const item of items) {
+    const last = out[out.length - 1]
+    if (item.role === 'tool') {
+      if (last?.kind === 'steps') last.items.push(item)
+      else out.push({ kind: 'steps', items: [item] })
+    } else {
+      out.push({ kind: 'one', item })
+    }
+  }
+  return out
+}
+
+/** The agent's steps as one card: a check for each done step, a violet dot for the live one. */
+function StepCard({ items }: { items: ChatItem[] }) {
+  return (
+    <ul className="space-y-2 rounded-[12px] border border-line bg-card px-3.5 py-3">
+      {items.map((item) => {
+        const done = item.status === 'completed'
+        const failed = item.status === 'failed'
+        return (
+          <li
+            key={item.id}
+            className={cn(
+              'flex items-center gap-2 text-[13.5px] text-ink-2',
+              !done && !failed && 'font-medium text-violet-ink',
+              failed && 'text-amber-ink',
+            )}
+          >
+            {done ? (
+              <Check aria-hidden className="size-3.5 shrink-0 text-ink-3" />
+            ) : failed ? (
+              <X aria-hidden className="size-3.5 shrink-0" />
+            ) : (
+              <span
+                aria-hidden
+                className="mx-[3px] inline-block size-2 shrink-0 animate-pulse-dot rounded-full bg-violet"
+              />
+            )}
+            <span className="min-w-0 truncate">{item.text}</span>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 function Bubble({ item }: { item: ChatItem }) {
   if (item.role === 'user') {
     return (
-      <div className="ml-8 whitespace-pre-wrap rounded-2xl rounded-br-md bg-primary px-3.5 py-2.5 text-[14px] text-primary-foreground">
+      <div className="ml-8 whitespace-pre-wrap rounded-[14px] rounded-br-[4px] bg-violet px-3.5 py-2.5 text-[14px] text-white">
         {item.text}
       </div>
     )
