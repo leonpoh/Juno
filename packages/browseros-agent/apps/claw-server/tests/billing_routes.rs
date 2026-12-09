@@ -1141,8 +1141,10 @@ async fn unpaid_keeps_the_key_working_with_no_features() -> anyhow::Result<()> {
 async fn without_a_gateway_every_route_but_the_plan_is_unavailable() -> anyhow::Result<()> {
     let a = computer(None).await?;
     let plan = a.plan().await?;
+    // Juno: no gateway means no paid plans; every feature is on and nothing is for sale.
     assert_eq!(plan["available"], false);
-    assert_eq!(plan["status"], "none");
+    assert_eq!(plan["status"], "active");
+    assert_eq!(plan["features"], json!(["claw.ultrafast"]));
     let id = "5d0c6a1e-3b7f-4c2a-9e81-2f64b0a7c913";
     for (method, uri, body) in [
         ("GET", "/api/v1/plan/pricing".to_string(), None),

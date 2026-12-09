@@ -39,6 +39,9 @@ Spending limits (M5): per errand and per day; above the limit, always ask.
 
 ## Approval card
 
+Approval cards appear in the Allow inbox, alongside checks, sign-ins and permissions (see
+`ALLOW_INBOX.md`).
+
 Plain words, the values that matter, and what can't be undone:
 
 > **Create an account on example.com?**

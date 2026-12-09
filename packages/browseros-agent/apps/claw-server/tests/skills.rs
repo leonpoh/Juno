@@ -969,7 +969,7 @@ async fn a_skill_saved_from_a_task_is_kept_once_and_linked_to_it() -> anyhow::Re
 }
 
 #[tokio::test]
-async fn drafting_a_skill_needs_the_plan_and_a_known_task() -> anyhow::Result<()> {
+async fn juno_writes_no_skill_drafts() -> anyhow::Result<()> {
     let app = test_app().await?;
     let router = &app.router;
     finished_task(&app.state, "hist-sess").await?;
@@ -981,8 +981,9 @@ async fn drafting_a_skill_needs_the_plan_and_a_known_task() -> anyhow::Result<()
         None,
     )
     .await?;
-    assert_eq!(status, StatusCode::FORBIDDEN);
-    assert_eq!(refused["code"], "not_entitled");
+    // Juno: one-click drafts ran on BrowserOS's cloud and are removed.
+    assert_eq!(status, StatusCode::GONE);
+    assert_eq!(refused["code"], "removed");
 
     let (status, _) = request(router, "GET", "/api/v1/sessions/nope/skill-draft", None).await?;
     assert_eq!(status, StatusCode::NOT_FOUND);

@@ -7,8 +7,6 @@
 import type { SessionSummary } from '@browseros/claw-api'
 import { Check } from 'lucide-react'
 import { useState } from 'react'
-import { NavLink } from 'react-router'
-import { UltrafastWordmark } from '@/components/audit/UltrafastMarks'
 import { CopyButton } from '@/components/copy/CopyButton'
 import { agentIdentity } from '@/components/harness/harness.types'
 import { Button } from '@/components/motion/button/base'
@@ -93,16 +91,6 @@ export function FreeMakeSkillDialog({
             </p>
           ) : null}
           <div className="mt-2 flex flex-wrap items-center justify-between gap-3 border-border-2 border-t pt-4">
-            <p className="text-[13.5px] text-ink-3">
-              With <UltrafastWordmark />, neo does it in one click.{' '}
-              <NavLink
-                to="/pro"
-                onClick={() => onOpenChange(false)}
-                className="font-semibold text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                Get ultrafast
-              </NavLink>
-            </p>
             <CenterMorphModalClose>
               <Button className="ml-auto h-[38px] px-4 font-semibold">
                 Done

@@ -224,77 +224,19 @@ pub(super) async fn skill_draft(
     Ok(Json(status))
 }
 
-/// POST /api/v1/sessions/{id}/skill-draft: writes a skill draft from this finished task through
-/// the decisions worker, or returns the draft already written. Ultrafast plans with skill drafts
-/// only. The draft runs on its own task, so leaving the page does not waste a paid draft.
+/// POST /api/v1/sessions/{id}/skill-draft. Juno: one-click skill drafts ran on BrowserOS's cloud
+/// and are removed; the agent saves a skill itself with `save_skill`.
 pub(super) async fn draft_skill(
     Extension(request_id): Extension<RequestId>,
-    State(state): State<AppState>,
-    Path(session_id): Path<String>,
+    State(_state): State<AppState>,
+    Path(_session_id): Path<String>,
 ) -> Result<Json<SkillDraftStatus>, CanonicalError> {
-    use crate::services::{billing::ULTRAFAST_FEATURE, skill_draft::digest};
-    if !state.ultrafast_enabled() || !state.billing.has_feature(ULTRAFAST_FEATURE).await {
-        return Err(error(
-            &request_id,
-            StatusCode::FORBIDDEN,
-            "not_entitled",
-            "this plan does not include making skills from tasks",
-        ));
-    }
-    let task = state
-        .audit_log
-        .get_task(&session_id)
-        .await
-        .map_err(|source| internal(&request_id, source))?
-        .ok_or_else(|| session_not_found(&request_id))?;
-    let live = state
-        .sessions
-        .lookup(&SessionId::new(session_id.clone()))
-        .await;
-    if !digest::ended_cleanly(&task.summary) || live.is_some() {
-        return Err(error(
-            &request_id,
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "not_finished",
-            "only a finished task, or one stopped without errors, can become a skill",
-        ));
-    }
-    let skill_name = saved_skill(&state, &session_id)
-        .await
-        .map_err(|source| internal(&request_id, source))?;
-    if skill_name.is_some() {
-        let status = state
-            .skill_drafts
-            .status(&session_id, skill_name, now_epoch_ms())
-            .await
-            .map_err(|source| internal(&request_id, source))?;
-        return Ok(Json(status));
-    }
-    let request = digest::build(&task);
-    let drafter = state.decisions.skill_drafter(state.billing.clone());
-    let drafts = state.skill_drafts.clone();
-    let id = session_id.clone();
-    let written = tokio::spawn(async move {
-        drafts
-            .draft(&id, now_epoch_ms(), request, |request| async move {
-                match drafter {
-                    Some(drafter) => drafter.draft(&request).await,
-                    None => Err(claw_api::models::SkillDraftFailure::new(
-                        claw_api::models::SkillDraftFailureCode::UpstreamError,
-                    )),
-                }
-            })
-            .await
-    })
-    .await
-    .map_err(|join| {
-        internal(
-            &request_id,
-            crate::error::AppError::unavailable(join.to_string()),
-        )
-    })?
-    .map_err(|source| internal(&request_id, source))?;
-    Ok(Json(written))
+    Err(error(
+        &request_id,
+        StatusCode::GONE,
+        "removed",
+        "Juno doesn't write skill drafts; ask your agent to save the task as a skill",
+    ))
 }
 
 fn session_not_found(request_id: &RequestId) -> CanonicalError {

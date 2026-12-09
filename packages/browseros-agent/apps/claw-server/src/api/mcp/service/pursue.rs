@@ -164,7 +164,9 @@ impl ClawMcpService {
     /// tells agents their tool list changed, and there is a decisions worker to reach. A call
     /// checks the plan again before anything is asked.
     pub(super) fn pursue_offered(&self) -> bool {
-        self.ultrafast() && self.state.decisions.url().is_some()
+        // Juno: pursue is removed. It ran on BrowserOS's hosted decision model; it is never
+        // listed, taught or routed.
+        false
     }
 
     pub(super) async fn call_pursue(

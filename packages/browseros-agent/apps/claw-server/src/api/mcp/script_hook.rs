@@ -117,6 +117,18 @@ impl InnerCallHook for ScriptInnerCallHook {
         })
     }
 
+    fn gate_primitive<'a>(
+        &'a self,
+        method: &'a str,
+        args: &'a [Value],
+        page: Option<u32>,
+    ) -> BoxFuture<'a, Result<(), String>> {
+        // Juno: the same approval gate the outer dispatch applies, per primitive.
+        Box::pin(crate::api::mcp::guards::handsoff_gate::gate_primitive(
+            &self.call, method, args, page,
+        ))
+    }
+
     fn begin_page_work<'a>(
         &'a self,
         method: &'a str,

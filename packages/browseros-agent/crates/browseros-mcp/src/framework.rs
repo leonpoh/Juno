@@ -237,6 +237,19 @@ pub trait InnerCallHook: Send + Sync {
         Box::pin(async { Ok(()) })
     }
 
+    /// Lets the host's consent layer hold or refuse a page-changing primitive before it runs.
+    /// `method` is the primitive (`input.click`, `nav.goto`, `cdp:Runtime.evaluate`, `tool:act`);
+    /// raw CDP is named by its CDP method. `Err(reason)` is thrown to the script.
+    fn gate_primitive<'a>(
+        &'a self,
+        method: &'a str,
+        args: &'a [Value],
+        page: Option<u32>,
+    ) -> BoxFuture<'a, Result<(), String>> {
+        let _ = (method, args, page);
+        Box::pin(async { Ok(()) })
+    }
+
     /// Called once a primitive [`InnerCallHook::begin_page_work`] let through has finished,
     /// whatever its outcome.
     fn end_page_work<'a>(&'a self, page: u32) -> BoxFuture<'a, ()> {

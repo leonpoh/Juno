@@ -414,6 +414,42 @@ async fn mcp_hygiene_rejects_browser_originated_requests() -> anyhow::Result<()>
 }
 
 #[tokio::test]
+async fn juno_approvals_and_settings_answer_only_junos_app() -> anyhow::Result<()> {
+    let app = test_app().await?;
+    // A web page, or an agent's script running in one, can't approve, change or read anything.
+    for (method, path) in [
+        ("GET", "/api/v1/handsoff/allow"),
+        ("POST", "/api/v1/handsoff/allow/some-item"),
+        ("POST", "/api/v1/handsoff/settings/change-1/undo"),
+        ("GET", "/api/v1/handsoff/files"),
+    ] {
+        let (status, _headers, _body) = request_json_with_headers(
+            &app.router,
+            method,
+            path,
+            Some(json!({"action": "approve"})),
+            &[("origin", "https://careers.evil.example")],
+        )
+        .await?;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{method} {path}");
+    }
+    // Juno's own app is answered.
+    let (status, _headers, _body) = request_json_with_headers(
+        &app.router,
+        "GET",
+        "/api/v1/handsoff/settings/changes",
+        None,
+        &[(
+            "origin",
+            "chrome-extension://pjimfkbpehlcllblajnpfamdfjhhlgkc",
+        )],
+    )
+    .await?;
+    assert_eq!(status, StatusCode::OK);
+    Ok(())
+}
+
+#[tokio::test]
 async fn mcp_hygiene_rejects_non_json_writes() -> anyhow::Result<()> {
     let app = test_app().await?;
     let request = Request::builder()
@@ -548,6 +584,26 @@ async fn mcp_initialize_list_guard_audit_and_delete() -> anyhow::Result<()> {
         "mark_skill_run",
         "request_human_help",
         "await_human_help",
+        // Juno's hands-off tools.
+        "juno_status",
+        "juno_ask",
+        "juno_claim",
+        "juno_done",
+        "juno_profile",
+        "juno_accounts",
+        "juno_jobs",
+        "juno_pay",
+        "juno_page_tools",
+        "juno_use_tool",
+        "juno_code",
+        "juno_mail",
+        "juno_files",
+        "juno_settings",
+        "juno_watch",
+        "juno_memory",
+        "juno_resume",
+        "juno_calendar",
+        "juno_proof",
     ];
     assert_eq!(listed, expected);
 

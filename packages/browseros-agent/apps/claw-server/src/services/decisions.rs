@@ -21,14 +21,9 @@ use claw_api::models::{
 
 use crate::services::{billing::Billing, skill_draft::digest::DraftRequest};
 
-/// The staging worker, for builds with the `billing-staging` feature.
-const STAGING_URL: Option<&str> = Some("https://neo-decisions-staging.openrebase.com");
-
-/// The production worker.
-const RELEASE_URL: Option<&str> = Some("https://neo-decisions.openrebase.com");
-
-/// A debug build may point at another worker, for a stub in tests or a local QA run.
-const URL_OVERRIDE_ENV: &str = "CLAW_DECISIONS_URL";
+// Juno: the decisions worker (pursue's decision model and one-click skill drafts) is a BrowserOS
+// cloud service. Juno removes both features, so this build has no worker address at all:
+// `Decisions` only exists with no URL, and nothing can reach the worker.
 
 const WRITER_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -52,26 +47,6 @@ impl Decisions {
                 .build()
                 .unwrap_or_default(),
         }
-    }
-
-    /// The worker this build uses: none in hosted mode, which has no plan to prove.
-    #[must_use]
-    pub fn for_build(hosted: bool) -> Self {
-        if hosted {
-            return Self::new(None);
-        }
-        let overridden = cfg!(debug_assertions)
-            .then(|| std::env::var(URL_OVERRIDE_ENV).ok())
-            .flatten()
-            .filter(|url| !url.trim().is_empty());
-        let chosen = overridden
-            .as_deref()
-            .or(if cfg!(feature = "billing-staging") {
-                STAGING_URL
-            } else {
-                RELEASE_URL
-            });
-        Self::new(chosen.and_then(|url| Url::parse(url).ok()))
     }
 
     #[must_use]
@@ -481,12 +456,5 @@ mod tests {
             .ok_or_else(|| anyhow::anyhow!("nothing listens on port 9"))?;
         assert_eq!(failure.code, SkillDraftFailureCode::UpstreamError);
         Ok(())
-    }
-
-    #[test]
-    fn every_compiled_in_worker_url_parses() {
-        for url in [STAGING_URL, RELEASE_URL].into_iter().flatten() {
-            assert!(Url::parse(url).is_ok(), "{url}");
-        }
     }
 }

@@ -16,12 +16,14 @@ paths below against the current code before building.
 1. **The interface is the product.** A person can only run as many agents as they can
    understand at a glance. Any agent's status should be clear in under 5 seconds.
 2. **The browser decides when to ask, not the agent.** Rules are enforced; agents can't bypass them.
-3. **People approve plans and irreversible steps, not clicks.**
-4. **Agents never invent facts about you.** Everything comes from your profile and answer bank.
-5. **Secrets never reach the model.** The password manager fills them.
-6. **Fewer, better applications.** Quality over volume; no mass-apply.
-7. **Local and private by default.** Everything runs on your computer.
-8. **Show, don't tell.** When the person is needed, the browser and the agent show them in the
+3. **No dead ends.** A bot check, login wall or permission prompt is never shown as an error.
+   It becomes an item in one central Allow inbox; you do your part and the agent carries on.
+4. **People approve plans and irreversible steps, not clicks.**
+5. **Agents never invent facts about you.** Everything comes from your profile and answer bank.
+6. **Secrets never reach the model.** The password manager fills them.
+7. **Fewer, better applications.** Quality over volume; no mass-apply.
+8. **Local and private by default.** Everything runs on your computer.
+9. **Show, don't tell.** When the person is needed, the browser and the agent show them in the
    page what to do (the exact button spotlit, a pointer, a short guide), instead of writing
    instructions. Every feature below says how it shows you.
 
@@ -32,7 +34,8 @@ The core of the product.
 | Feature | What it does | How it shows you | Status |
 | --- | --- | --- | --- |
 | Mission control home | One card per errand: goal, progress, sub-agents, needs-you count, time and token spend. Sorted by what needs you (needs me, working, done) | Each card shows a live thumbnail of the agent's page with the step it's on, not just a status word | New |
-| Ask inbox | Every question and approval from all agents in one queue, grouped by kind ("5 applications ready to submit"). Approve all, edit or decline | Each item opens the held tab at the exact button, field or check, spotlit, with the guide panel ready | New |
+| Allow inbox | One central queue for everything that needs you, from every agent: bot checks, sign-ins, permissions, approvals, new questions. Grouped by kind and site, one click each, agent resumes by itself. Replaces raw errors like "Cloudflare blocked you". See `docs/handsoff/ALLOW_INBOX.md` | Each item opens the held tab at the exact button, field or check, spotlit, with the guide panel ready | Extends human help |
+| No dead-end errors | Check pages, login walls, 403/429 and permission prompts are caught by the browser and turned into Allow items; statuses are Working, Needs you, Parked, Done or Stopped, never a bare "Failed" | The item opens the blocked page with the check spotlit; the agent carries on once it's cleared | New |
 | Glance wall | Live thumbnails of every agent's page, colour-coded, with a one-line status; click to take over | Thumbnails mark where the agent is about to click; hover shows the pointer | New |
 | Agent detail | Plain-words step timeline, data used, sites touched, budget left; redirect, pause or take over | Timeline lines are linked to the page: hover lights up the element each step touched | Extends cockpit |
 | Structured status | Sub-agents report goal, step, progress, blocker and next ask as data, not free text, so the UI can render it | The blocker is shown as a spotlit element on the page, not described in text | New |
@@ -51,7 +54,7 @@ The core of the product.
 | Standing rules | Allowed sites, ask-first actions, never actions; scoped to all sites, a site or an errand | A new rule is shown on the page it affects: "On this site, I'll always ask before this button" | New (M1) |
 | Enforced approval gate | Covers act, run, evaluate_in_page, navigate and raw CDP; held actions run only after approval | A held action shows the exact element, spotlit, with what pressing it will do | New (M1) |
 | Irreversible-action classifier | Tells a "Pay" or "Submit" click from a "Next" click | Irreversible buttons get a visible marker in the page while the agent works | New (M1) |
-| Approval cards | Plain words, the values that matter, what can't be undone; Approve, Decline, Take over | Open into the page: the filled form or checkout, the button to be pressed spotlit | New (M1) |
+| Approval cards | Plain words, the values that matter, what can't be undone; Approve, Decline, Take over. Shown in the Allow inbox | Open into the page: the filled form or checkout, the button to be pressed spotlit | New (M1) |
 | Ledger screen | Every grant in one list: agent or errand, site, data items, accounts, spending, expiry. Revoke in one click | Each grant links to a replay of when it was used | New |
 | Data scopes | Sensitivity per profile field: share freely, share per site, always ask, never share | Shows which fields on a page a value would go into before it's shared | New |
 | Time scopes | Grants tied to an errand and expiring with it ("job hunt can read employer emails until 31 Jan") | Shows the errand timeline with the grant's end date on it | New |
@@ -77,7 +80,7 @@ The core of the product.
 | Scoped inbox access | Pick up verification links with consent; route recruiter emails to the right application | Shows the email and the link it will open before using it | New |
 | Self-updating tracker | Applied, assessment, interview, rejected, ghosted, updated from email; follow-ups and calendar holds offered as asks | Each status change links to the email that caused it | New |
 | Clean-up errands | Unsubscribe, cancel, request deletion, retire alias | Walks the person to the site's own cancel or delete button when the site needs a human | New (M5) |
-| Guardrails | One real person; no fake identities or throwaway numbers; CAPTCHAs and one-time codes go to you; sign-up caps per errand, visible on the ledger | A CAPTCHA or code opens the tab at that box, spotlit, with one line: "Do this; I'll carry on after" | New |
+| Guardrails | One real person; no fake identities or throwaway numbers; CAPTCHAs and one-time codes go to your Allow inbox; sign-up caps per errand, visible on the ledger | A CAPTCHA or code opens the tab at that box, spotlit, with one line: "Do this; I'll carry on after" | New |
 
 ## 5. Job applications: fewer, better
 
@@ -146,7 +149,7 @@ In build order. Every row keeps the rules above: approvals enforced by the brows
 | Settled diff after actions | `settle.rs`, `format/diff.rs` |
 | `run`: sandboxed scripts composing snapshot, act and verify | `tools/run.rs` |
 | `read` (Markdown), `grep`, screenshots, PDF, downloads, uploads | `tools/` |
-| Human help: login, one-time code, CAPTCHA, approvals; take over and hand back | `apps/claw-server/src/services/help.rs`, `page_hold/` |
+| Human help: login, one-time code, CAPTCHA, approvals; take over and hand back (becomes the Allow inbox) | `apps/claw-server/src/services/help.rs`, `page_hold/` |
 | Native passwords and payment cards; sensitive calls redacted | `tools/credentials.rs`, `tools/payment_cards.rs`, `tools/sensitive.rs` |
 | Untrusted page content wrapped in per-call markers | `crates/browseros-mcp/src/trust_boundary.rs` |
 | Per-agent tab groups, cockpit dashboard, replay, audit log | `services/cockpit/`, `db/audit_log.rs`, `apps/claw-app/screens/` |
@@ -157,11 +160,12 @@ In build order. Every row keeps the rules above: approvals enforced by the brows
 ## Turned off in this build
 
 - `pursue` / ultrafast (hosted decision model)
+- Paid CAPTCHA solver backends in `neo-captcha` (checks go to the person instead)
 - Usage analytics and error reporting (opt-in only)
 
 ## First slice (jobs MVP)
 
-1. Mission control, ask inbox and application review card, on top of the cockpit, with deep-linked asks and the guide panel (section 7). Prototype the screens first.
+1. Mission control, Allow inbox and application review card, on top of the cockpit, with deep-linked asks and the guide panel (section 7). Prototype the screens first.
 2. Profile and answer bank, local and encrypted.
 3. Consent layer (M1) plus data and time scopes.
 4. Recipes for Greenhouse, Lever and Workday, with sign-up, alias and registry (M2).

@@ -13,7 +13,7 @@ use axum::{
     http::{HeaderValue, Method, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::{get, post, put},
+    routing::{delete, get, post, put},
 };
 use std::time::Instant;
 use tracing::{Instrument, info, info_span};
@@ -24,6 +24,8 @@ mod claude_desktop;
 mod cockpit;
 mod connections;
 mod feedback;
+mod handsoff;
+pub(crate) mod handsoff_watch;
 mod help_events;
 mod live;
 mod plan;
@@ -70,6 +72,113 @@ pub fn router(state: AppState) -> Router<AppState> {
             get(settings::agent).put(settings::update_agent),
         )
         .route("/api/v1/help/events", get(help_events::events))
+        // Juno's hands-off layer.
+        .route("/api/v1/handsoff/allow", get(handsoff::allow_list))
+        .route("/api/v1/handsoff/allow/batch", post(handsoff::allow_batch))
+        .route("/api/v1/handsoff/allow/{id}", post(handsoff::allow_decide))
+        .route(
+            "/api/v1/handsoff/allow/{id}/show",
+            post(handsoff::allow_show),
+        )
+        .route("/api/v1/handsoff/events", get(handsoff::events))
+        .route("/api/v1/handsoff/mission", get(handsoff::mission))
+        .route(
+            "/api/v1/handsoff/errands/{id}",
+            post(handsoff::errand_action),
+        )
+        .route("/api/v1/handsoff/stop-all", post(handsoff::stop_all))
+        .route(
+            "/api/v1/handsoff/rules",
+            get(handsoff::rules).post(handsoff::upsert_rule),
+        )
+        .route(
+            "/api/v1/handsoff/rules/{id}",
+            axum::routing::delete(handsoff::delete_rule),
+        )
+        .route("/api/v1/handsoff/audit", get(handsoff::audit))
+        .route("/api/v1/handsoff/agents", get(handsoff::agents))
+        .route(
+            "/api/v1/handsoff/agents/{name}",
+            post(handsoff::agent_change),
+        )
+        .route("/api/v1/handsoff/accounts", get(handsoff::accounts))
+        .route("/api/v1/handsoff/files", get(handsoff::files))
+        .route(
+            "/api/v1/handsoff/settings/changes",
+            get(handsoff::setting_changes),
+        )
+        .route("/api/v1/handsoff/memory", get(handsoff::memory))
+        .route(
+            "/api/v1/handsoff/memory/{id}",
+            delete(handsoff::memory_forget),
+        )
+        .route("/api/v1/handsoff/watches", get(handsoff::watches))
+        .route(
+            "/api/v1/handsoff/calendar",
+            get(handsoff::calendar).post(handsoff::calendar_add),
+        )
+        .route(
+            "/api/v1/handsoff/calendar/{id}",
+            delete(handsoff::calendar_remove),
+        )
+        .route(
+            "/api/v1/handsoff/browser-profiles",
+            get(handsoff::browser_profiles).post(handsoff::assign_browser_profile),
+        )
+        .route("/api/v1/handsoff/steps", get(handsoff::steps))
+        .route(
+            "/api/v1/handsoff/steps/{id}/show",
+            post(handsoff::step_show),
+        )
+        .route("/api/v1/handsoff/proofs", get(handsoff::proofs))
+        .route(
+            "/api/v1/handsoff/proofs/{id}/screenshot",
+            get(handsoff::proof_screenshot),
+        )
+        .route(
+            "/api/v1/handsoff/proofs/{id}/undo",
+            post(handsoff::proof_undo),
+        )
+        .route(
+            "/api/v1/handsoff/calendar/{id}/ics",
+            get(handsoff::calendar_ics),
+        )
+        .route(
+            "/api/v1/handsoff/watches/{id}",
+            post(handsoff::watch_change),
+        )
+        .route(
+            "/api/v1/handsoff/settings/{id}/undo",
+            post(handsoff::setting_undo),
+        )
+        .route("/api/v1/handsoff/files/{id}", get(handsoff::file_content))
+        .route("/api/v1/handsoff/jobs", get(handsoff::jobs))
+        .route("/api/v1/handsoff/wallet", get(handsoff::wallet))
+        .route(
+            "/api/v1/handsoff/wallet/limits",
+            axum::routing::put(handsoff::put_wallet_limits),
+        )
+        .route(
+            "/api/v1/handsoff/wallet/cards",
+            post(handsoff::add_wallet_card),
+        )
+        .route(
+            "/api/v1/handsoff/jobs/pacing",
+            axum::routing::put(handsoff::put_job_pacing),
+        )
+        .route("/api/v1/handsoff/jobs/{key}", post(handsoff::job_action))
+        .route(
+            "/api/v1/handsoff/accounts/settings",
+            axum::routing::put(handsoff::put_account_settings),
+        )
+        .route(
+            "/api/v1/handsoff/accounts/{id}",
+            post(handsoff::account_change),
+        )
+        .route(
+            "/api/v1/handsoff/profile",
+            get(handsoff::profile).put(handsoff::put_profile),
+        )
         .route("/api/v1/screencasts", get(screencasts::screencasts))
         .route("/api/v1/sessions", get(sessions::list))
         .route("/api/v1/sessions/{session_id}", get(sessions::get))
@@ -291,7 +400,10 @@ pub async fn request_context(mut req: Request, next: Next) -> Response {
         && !trusted_recording_origin(req.headers()))
         || ((path == "/api/v1/extension/update-ready"
             || path == "/api/v1/screencasts"
-            || is_plan_path(&path))
+            || is_plan_path(&path)
+            // Juno's approvals, rules and limits: a web page (or an agent's script in one) must
+            // never be able to approve, change or read them.
+            || path.starts_with("/api/v1/handsoff/"))
             && !trusted_extension_origin(req.headers()));
     let span = info_span!("http_request", request_id = %request_id.0, %method, %path);
     async move {

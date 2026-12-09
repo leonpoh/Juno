@@ -1088,6 +1088,10 @@ impl BrowserBridge {
             _ => None,
         };
         let (work_page, work_method) = self.page_work(method, &args, page).await;
+        if let Some(hook) = &self.ctx.inner_call_hook {
+            hook.gate_primitive(&work_method, &args, work_page.or(page))
+                .await?;
+        }
         let working_page = match (work_page, &self.ctx.inner_call_hook) {
             (Some(page), Some(hook)) => {
                 hook.begin_page_work(&work_method, page).await?;

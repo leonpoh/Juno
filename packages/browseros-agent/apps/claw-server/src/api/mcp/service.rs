@@ -278,7 +278,7 @@ impl ClawMcpService {
     fn declares_output_schema(&self, name: &str) -> bool {
         // pursue stays routed after the plan lapses so a cached caller is handed back to run;
         // that reply is still an instance of the schema the caller was given.
-        name == PURSUE_TOOL_NAME
+        (name == PURSUE_TOOL_NAME && self.pursue_offered())
             || self
                 .get_tool(name)
                 .is_some_and(|tool| tool.output_schema.is_some())
@@ -344,6 +344,10 @@ impl ClawMcpService {
         if self.human_help() == HumanHelp::On {
             local.push(self.request_help_tool.clone());
             local.push(self.await_help_tool.clone());
+        }
+        // Juno: structured status, the Allow inbox, the shared ledger. Local installs only.
+        if !mode.is_hosted() {
+            local.extend(crate::services::handsoff::tools::tools());
         }
         tools.extend(
             local
@@ -1293,12 +1297,22 @@ impl ClawMcpService {
             return;
         }
         let mut changes = self.state.ultrafast.subscribe();
+        // Juno: giving an agent its own browser profile also changes what agents may list.
+        let mut profiles = self.state.handsoff.browser_profiles.subscribe();
         tokio::spawn(async move {
             let mut liveness = tokio::time::interval(TOOL_LIST_WATCH_LIVENESS);
             liveness.tick().await;
             loop {
                 tokio::select! {
                     changed = changes.changed() => {
+                        if changed.is_err()
+                            || peer.is_transport_closed()
+                            || peer.notify_tool_list_changed().await.is_err()
+                        {
+                            return;
+                        }
+                    }
+                    changed = profiles.changed() => {
                         if changed.is_err()
                             || peer.is_transport_closed()
                             || peer.notify_tool_list_changed().await.is_err()
@@ -1419,11 +1433,22 @@ impl ServerHandler for ClawMcpService {
             return Ok(());
         }
         let mut changes = self.state.ultrafast.subscribe();
+        let mut profiles = self.state.handsoff.browser_profiles.subscribe();
         let mut run_definition =
             playwright::RunDefinition::watch(self.playwright.as_ref(), &self.state);
         loop {
             tokio::select! {
                 () = context.cancelled() => return Ok(()),
+                // Juno: an agent given its own browser profile may now list profile choice.
+                changed = profiles.changed() => {
+                    if changed.is_err() {
+                        context.cancelled().await;
+                        return Ok(());
+                    }
+                    if context.sink().notify_tool_list_changed().await.is_err() {
+                        return Ok(());
+                    }
+                },
                 changed = run_definition.changed() => {
                     if changed.is_err() {
                         context.cancelled().await;
@@ -1455,6 +1480,9 @@ impl ServerHandler for ClawMcpService {
         }
         if name == NAME_SESSION_TOOL_NAME {
             return Some(session_handle::offer(self.name_session_tool.clone()));
+        }
+        if let Some(tool) = crate::services::handsoff::tools::tool(name) {
+            return Some(session_handle::offer(tool));
         }
         if name == SAVE_SKILL_TOOL_NAME {
             return Some(session_handle::offer(self.save_skill_offer()));
@@ -1499,12 +1527,12 @@ impl ServerHandler for ClawMcpService {
         let is_mark_skill_run = request.name == MARK_SKILL_RUN_TOOL_NAME;
         let is_request_help = request.name == REQUEST_HELP_TOOL_NAME;
         let is_await_help = request.name == AWAIT_HELP_TOOL_NAME;
+        let is_handsoff = crate::services::handsoff::tools::is_tool(&request.name);
         let is_run_skill = request.name == RUN_SKILL_TOOL_NAME && self.ultrafast();
         // Routed on a desktop server with a worker even when the plan has lapsed, so a cached
         // caller is handed back to run rather than told the tool does not exist.
-        let is_pursue = request.name == PURSUE_TOOL_NAME
-            && !self.mode().is_hosted()
-            && (self.playwright.is_some() || self.state.decisions.url().is_some());
+        // Juno: pursue is removed, so a call to it is an unknown tool.
+        let is_pursue = request.name == PURSUE_TOOL_NAME && self.pursue_offered();
         let is_solve_captcha = request.name == "solve_captcha" && self.state.captcha.is_some();
         let tool_index = self.find_tool_index(&request.name);
         if !playwright_run
@@ -1513,6 +1541,7 @@ impl ServerHandler for ClawMcpService {
             && !is_mark_skill_run
             && !is_request_help
             && !is_await_help
+            && !is_handsoff
             && !is_run_skill
             && !is_pursue
             && !is_solve_captcha
@@ -1623,6 +1652,32 @@ impl ServerHandler for ClawMcpService {
             Ok(self
                 .call_request_human_help(&started, &raw_args, context.ct.clone())
                 .await)
+        } else if is_handsoff {
+            // Juno tools that touch pages (page tools, saving a generated password) capture the
+            // session's view through the same admission as every browser tool; the rest don't.
+            let view = if crate::services::handsoff::tools::needs_browser(&request.name) {
+                let binding = self
+                    .state
+                    .targets
+                    .binding_for_execution(started.session.id())
+                    .await
+                    .map_err(|error| McpError::invalid_request(error.to_string(), None))?;
+                match self.state.browser.session().await {
+                    Some(browser) => Some(capture_view(&self.state, browser, binding, false).await),
+                    None => None,
+                }
+            } else {
+                None
+            };
+            Ok(crate::services::handsoff::tools::call(
+                &self.state.handsoff,
+                started.session.id().as_str(),
+                &started.agent_label,
+                &request.name,
+                &raw_args,
+                view.as_ref(),
+            )
+            .await)
         } else if is_await_help {
             Ok(self
                 .call_await_human_help(&started, context.ct.clone())
@@ -3677,6 +3732,11 @@ mod tests {
         expected.push(MARK_SKILL_RUN_TOOL_NAME.to_string());
         expected.push(REQUEST_HELP_TOOL_NAME.to_string());
         expected.push(AWAIT_HELP_TOOL_NAME.to_string());
+        expected.extend(
+            crate::services::handsoff::tools::tools()
+                .into_iter()
+                .map(|tool| tool.name.to_string()),
+        );
         assert_eq!(names, expected);
         assert!(names.contains(&"run".to_string()));
         assert!(names.contains(&"name_session".to_string()));
@@ -3895,6 +3955,11 @@ mod tests {
         expected.push(NAME_SESSION_TOOL_NAME.to_string());
         expected.push(SAVE_SKILL_TOOL_NAME.to_string());
         expected.push(MARK_SKILL_RUN_TOOL_NAME.to_string());
+        expected.extend(
+            crate::services::handsoff::tools::tools()
+                .into_iter()
+                .map(|tool| tool.name.to_string()),
+        );
         for declare_agent_name in [false, true] {
             assert_eq!(tool_names(&service, declare_agent_name), expected);
         }
@@ -4358,7 +4423,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn pursue_and_its_place_before_run_follow_the_ultrafast_switch() -> anyhow::Result<()> {
+    async fn pursue_is_never_offered() -> anyhow::Result<()> {
         let call = crate::api::mcp::test_support::tool_call("tabs", json!({})).await?;
         let mut state = call.state.clone();
         state.decisions = Arc::new(crate::services::decisions::Decisions::new(Some(
@@ -4383,8 +4448,9 @@ mod tests {
         };
 
         assert_eq!(offered(&service), (false, false, false, false, true));
+        // Juno: pursue is removed, so even ultrafast with a worker never offers it.
         state.ultrafast.set(true);
-        assert_eq!(offered(&service), (true, true, true, true, false));
+        assert_eq!(offered(&service), (false, false, false, false, true));
         state.ultrafast.set(false);
         assert_eq!(offered(&service), (false, false, false, false, true));
 

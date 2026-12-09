@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- Juno mark: a rounded square with an open ring (the person) holding a smaller dot (the agent). -->
+  <rect width="64" height="64" rx="16" fill="#1b1838"/>
+  <path d="M44 20v15a12 12 0 0 1-24 0" stroke="#b9b2ff" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="44" cy="14" r="4" fill="#6d5efc"/>
+</svg>

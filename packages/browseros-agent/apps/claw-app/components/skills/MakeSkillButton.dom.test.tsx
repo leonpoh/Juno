@@ -31,8 +31,6 @@ import {
 } from 'react'
 import type { Root } from 'react-dom/client'
 import { MemoryRouter, Route, Routes, useParams } from 'react-router'
-import type { ToastInput } from '@/components/motion/animated-toast-stack'
-import { connectToastHost } from '@/modules/toast/toast'
 
 const api = await import('@/modules/api/client')
 const posthog = await import('@/modules/analytics/posthog')
@@ -379,20 +377,7 @@ function plainButton(label: string, within: ParentNode = container) {
   )
 }
 
-/** "Make it a skill", then "Make the skill" in the dialog that asks first. */
-async function makeIt() {
-  await click(button('Make it a skill'))
-  await click(plainButton('Make the skill'))
-}
-
 describe('making a skill from a task', () => {
-  it('tests that a build without ultrafast on sale sees no button', async () => {
-    features = []
-    available = false
-    await mount(task())
-    expect(button('Make it a skill')).toBeUndefined()
-  })
-
   it('tests that a task stopped without errors gets the button', async () => {
     await mount(task({ status: 'cancelled', errorCount: 0 }))
     expect(button('Make it a skill')).toBeDefined()
@@ -408,248 +393,6 @@ describe('making a skill from a task', () => {
     expect(button('Open skill')).toBeDefined()
   })
 
-  it('tests that a burst of clicks writes one draft, and saving sends the edits', async () => {
-    await mount(task())
-    await makeIt()
-    const confirm = plainButton('Make the skill')
-    expect(confirm).toBeUndefined()
-    await click(button('Writing your skill…'))
-    await click(button('Writing your skill…'))
-    expect(text()).toContain('Reading the task')
-    await settle()
-
-    expect(draftCalls).toBe(1)
-    expect(text()).toContain('It starts as a regular skill.')
-    expect(text()).toContain('use the neo-flipkart-phones-under-budget skill')
-    expect(button('Checking your skill')).toBeDefined()
-
-    expect(
-      container.querySelector('textarea[aria-label="Step 2"]'),
-    ).not.toBeNull()
-    await click(
-      container.querySelector('button[aria-label="Remove step 1"]') ??
-        undefined,
-    )
-    // linkedom does not turn a submit button's click into a submit, so submit the form itself.
-    const form = container.querySelector('[role="dialog"] form')
-    await act(async () => {
-      form?.dispatchEvent(
-        new Event('submit', { bubbles: true, cancelable: true }),
-      )
-    })
-    await settle()
-
-    expect(created).toHaveLength(1)
-    expect(created[0]?.sourceSessionId).toBe('f392a113')
-    expect(created[0]?.name).toBe('neo-flipkart-phones-under-budget')
-    expect(created[0]?.description).toBe(
-      'Find phones under a budget on Flipkart',
-    )
-    expect(created[0]?.steps).toEqual([
-      'Set the price filter to a maximum of {budget}.',
-    ])
-    expect(created[0]?.inputs?.map((input) => input.name)).toEqual(['budget'])
-    expect(text()).toContain('Skill page neo-flipkart-phones-under-budget')
-
-    const events = captured.filter(
-      ({ event }) => event !== 'skill_from_task_cta_shown',
-    )
-    expect(events).toEqual([
-      {
-        event: 'skill_from_task_clicked',
-        properties: { surface: 'task_page', plan: 'ultrafast' },
-      },
-      {
-        event: 'skill_make_confirmed',
-        properties: { surface: 'task_page' },
-      },
-      {
-        event: 'skill_draft_generated',
-        properties: {
-          ms: expect.any(Number),
-          confidence: 'high',
-          steps: 2,
-          inputs: 1,
-        },
-      },
-      {
-        event: 'skill_from_task_saved',
-        properties: {
-          edited_name: false,
-          edited_steps: true,
-          edited_inputs: false,
-          steps: 1,
-          inputs: 1,
-        },
-      },
-    ])
-  })
-
-  it('tests that undo after saving deletes the skill and goes back to the list', async () => {
-    const shown: ToastInput[] = []
-    const disconnect = connectToastHost({
-      show: (input) => {
-        shown.push(input)
-        return String(shown.length)
-      },
-      update: () => {},
-    })
-    // Connecting shows toasts earlier tests queued with no host; only this test's count.
-    shown.length = 0
-    try {
-      await mount(task())
-      await makeIt()
-      await settle()
-      const form = container.querySelector('[role="dialog"] form')
-      await act(async () => {
-        form?.dispatchEvent(
-          new Event('submit', { bubbles: true, cancelable: true }),
-        )
-      })
-      await settle()
-      expect(text()).toContain('Skill page neo-flipkart-phones-under-budget')
-
-      const saved = shown.find(({ title }) => title === 'Skill saved.')
-      if (!saved?.action) throw new Error('no undo on the saved toast')
-      const undo = saved.action
-      await act(async () => undo.onClick({ ...saved, id: '1' }))
-      await settle()
-
-      expect(deleted).toEqual(['neo-flipkart-phones-under-budget'])
-      expect(text()).toContain('Skills page')
-    } finally {
-      disconnect()
-    }
-  })
-
-  it('tests that the button counts as shown once per place, and closing a draft is counted', async () => {
-    await mount(task())
-    await act(async () => root.unmount())
-    const { createRoot } = await import('react-dom/client')
-    root = createRoot(container)
-    await mount(task())
-    expect(
-      everCaptured.filter(
-        ({ event, properties }) =>
-          event === 'skill_from_task_cta_shown' &&
-          properties?.surface === 'task_page',
-      ),
-    ).toHaveLength(1)
-
-    await makeIt()
-    await settle()
-    await click(
-      container.querySelector('[role="dialog"] button[aria-label="Close"]') ??
-        undefined,
-    )
-    expect(captured).toContainEqual({
-      event: 'skill_draft_discarded',
-      properties: { stage: 'review' },
-    })
-  })
-
-  it('tests that a limit explains itself and points to the agent', async () => {
-    draftReply = {
-      status: 'failed',
-      draftId: 'd1',
-      failure: {
-        code: 'limit_reached',
-        scope: 'day',
-        resetsAt: new Date(Date.now() + 3_600_000).toISOString(),
-      },
-    }
-    await mount(task())
-    await makeIt()
-    await settle()
-
-    expect(text()).toContain('You’ve made 100 skills today.')
-    expect(text()).toContain('You can make more tomorrow.')
-    expect(text()).toContain('Your agent can still save one for you.')
-    expect(text()).toContain('save this as a skill in neo')
-    expect(button('Try again')).toBeUndefined()
-    expect(captured).toContainEqual({
-      event: 'skill_draft_failed',
-      properties: { code: 'limit_reached' },
-    })
-  })
-
-  it('tests that a failed draft offers a retry', async () => {
-    draftReply = {
-      status: 'failed',
-      draftId: 'd1',
-      failure: { code: 'upstream_error' },
-    }
-    await mount(task())
-    await makeIt()
-    await settle()
-
-    expect(text()).toContain('We couldn’t write this skill right now.')
-    draftReply = ready
-    const retries = [
-      ...container.querySelectorAll('[role="dialog"] button'),
-    ].filter(
-      (candidate) => (candidate.textContent ?? '').trim() === 'Try again',
-    )
-    await click(retries[0])
-    await settle()
-    expect(draftCalls).toBe(2)
-    expect(text()).toContain('It starts as a regular skill.')
-  })
-})
-
-describe('asking before a skill is written', () => {
-  it('tests that Not now closes the question and writes nothing', async () => {
-    await mount(task())
-    await click(button('Make it a skill'))
-    expect(dialog('Make this task a skill?')).not.toBeNull()
-    expect(text()).toContain('Browsed www.flipkart.com')
-
-    await click(plainButton('Not now'))
-    await settle()
-    expect(dialog('Make this task a skill?')).toBeNull()
-    expect(draftCalls).toBe(0)
-    expect(captured).toContainEqual({
-      event: 'skill_make_dismissed',
-      properties: { surface: 'task_page' },
-    })
-  })
-
-  it('tests that Try again on the button writes again without asking', async () => {
-    draftReply = {
-      status: 'failed',
-      draftId: 'd1',
-      failure: { code: 'upstream_error' },
-    }
-    await mount(task())
-    await makeIt()
-    await settle()
-    await click(
-      container.querySelector('[role="dialog"] button[aria-label="Close"]') ??
-        undefined,
-    )
-    draftReply = ready
-    await click(button('Try again'))
-    await settle()
-
-    expect(dialog('Make this task a skill?')).toBeNull()
-    expect(draftCalls).toBe(2)
-    expect(text()).toContain('It starts as a regular skill.')
-  })
-
-  it('tests that the button reopens the sheet while the draft is written', async () => {
-    await mount(task())
-    await makeIt()
-    await click(
-      container.querySelector('[role="dialog"] button[aria-label="Close"]') ??
-        undefined,
-    )
-    expect(container.querySelector('[role="dialog"]')).toBeNull()
-
-    await click(button('Writing your skill…'))
-    expect(container.querySelector('[role="dialog"]')).not.toBeNull()
-    expect(text()).toContain('Reading the task')
-    expect(draftCalls).toBe(1)
-  })
 })
 
 describe('making a skill on a free plan', () => {
@@ -663,13 +406,9 @@ describe('making a skill on a free plan', () => {
     expect(free?.textContent).toContain(
       'Ask Claude Code to save it. Paste this into the chat where it did this task:',
     )
-    expect(free?.textContent).toContain(
-      'With ultrafast, neo does it in one click.',
-    )
-    const upgrade = [...(free?.querySelectorAll('a') ?? [])].find(
-      (link) => (link.textContent ?? '').trim() === 'Get ultrafast',
-    )
-    expect(upgrade?.getAttribute('href')).toBe('/pro')
+    // Juno: no paid plans, so no upgrade line or link.
+    expect(free?.textContent).not.toContain('ultrafast')
+    expect(free?.querySelector('a[href="/pro"]')).toBeNull()
     expect(text()).not.toContain('Copied. Now paste it into Claude Code.')
 
     await click(

@@ -44,6 +44,7 @@
     "build:claw-server:ci": "FORCE_COLOR=1 bun scripts/build/claw-server.ts --target=all --ci",
     "build:claw-server:test": "FORCE_COLOR=1 bun scripts/build/claw-server.ts --target=darwin-arm64 --ci",
     "build:claw-server:native": "cargo build --release -p claw-server",
+    "package:juno": "bun scripts/build/handsoff-package.ts",
     "build:rust": "cargo build --workspace",
     "test:rust": "cargo test --workspace",
     "lint:rust": "cargo clippy --workspace --all-targets -- -D warnings",
