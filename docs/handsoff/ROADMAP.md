@@ -50,3 +50,6 @@ Each milestone ends with a benchmark run (see `TEST_PLAN.md`) and a short writte
 - Card-network agent payments.
 - Recipe sharing.
 - Rebranded public release (own name, logo, installer, AGPL source published).
+  Started 2026-12-09 for Windows: `juno.exe` launcher with Juno's own signed claw-server and
+  a zip with an install script (`bun run package:juno`). Still to do: icon and logo, a proper
+  installer that also installs the browser, our own update channel, and macOS.

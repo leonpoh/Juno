@@ -1,0 +1,30 @@
+[package]
+name = "handsoff_launcher"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Juno launcher: verifies Juno's own claw-server and starts it beside the installed BrowserOS neo"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "juno"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+ed25519-dalek.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
