@@ -38,11 +38,20 @@ describe('agent top bar', () => {
       agent: 'Claude',
       task: 'Practice shop',
       active: true,
+      key: 'claude-code',
     })
     const idle = agentOnTab([sessions[0]], 7)
-    expect(idle).toEqual({ agent: 'Claude', task: undefined, active: false })
-    expect(agentBarText({ agent: 'Claude', active: true })).toBe(
-      'Claude is working in this tab',
+    expect(idle).toEqual({
+      agent: 'Claude',
+      task: undefined,
+      active: false,
+      key: 'claude-code',
+    })
+    expect(agentBarText({ agent: 'Claude', active: true, key: 'c' })).toBe(
+      'Claude is driving this tab',
     )
+    expect(
+      agentBarText({ agent: 'Claude', active: true, key: 'c', paused: true }),
+    ).toBe('Claude is paused. You have this tab')
   })
 })

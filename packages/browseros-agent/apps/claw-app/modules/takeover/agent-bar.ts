@@ -18,6 +18,17 @@ export interface AgentOnTab {
   task?: string
   /** Acting right now, rather than holding the tab between steps. */
   active: boolean
+  /** The roster name to pause or resume it by ("claude-code"). */
+  key: string
+  /** Paused by the person, from this bar or the Agents page. */
+  paused?: boolean
+}
+
+/** What the bar sends the background when a button is pressed. */
+export interface AgentTabAction {
+  type: 'agent-tab-action'
+  key: string
+  action: 'pause' | 'resume'
 }
 
 export type AgentTabPollResponse = { agent: AgentOnTab | null }
@@ -54,6 +65,7 @@ export function agentOnTab(
       agent: agentName(session.label || session.slug),
       task: taskName(session),
       active: live.state === 'active',
+      key: session.slug || session.label,
     }
     if (!found || (here.active && !found.active)) found = here
   }
@@ -70,15 +82,26 @@ export const AGENT_BAR_CSS = `
   color: #ffffff; background: #1b1838; box-shadow: 0 1px 4px rgba(0,0,0,.25);
   pointer-events: none;
 }
-.bar.idle { background: #3a3566; }
+.bar.idle, .bar.paused { background: #3a3566; }
+.frame {
+  position: fixed; inset: 0; z-index: 2147482999; pointer-events: none;
+  box-shadow: inset 0 0 0 3px #6d5efc;
+}
+.frame[hidden] { display: none; }
 .bar[hidden] { display: none; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: #b9b2ff; }
 .bar:not(.idle) .dot { background: #6d5efc; box-shadow: 0 0 0 0 rgba(185,178,255,.7); animation: pulse 1.6s infinite; }
 @keyframes pulse { 70% { box-shadow: 0 0 0 6px rgba(185,178,255,0); } 100% { box-shadow: 0 0 0 0 rgba(185,178,255,0); } }
 @media (prefers-reduced-motion: reduce) { .bar .dot { animation: none !important; } }
 .task { color: #cfcaff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40vw; }
+.act {
+  pointer-events: auto; border: 1px solid rgba(255,255,255,.35); border-radius: 4px; cursor: pointer;
+  padding: 3px 8px; font: inherit; color: #fff; background: transparent;
+}
+.act:hover { background: rgba(255,255,255,.14); }
+.act.primary { background: #6d5efc; border-color: #6d5efc; }
 .hide {
-  pointer-events: auto; margin-left: 6px; border: 0; border-radius: 4px; cursor: pointer;
+  pointer-events: auto; margin-left: 2px; border: 0; border-radius: 4px; cursor: pointer;
   padding: 3px 7px; font: inherit; color: #cfcaff; background: transparent;
 }
 .hide:hover { background: rgba(255,255,255,.12); color: #fff; }
@@ -91,12 +114,19 @@ export interface AgentBar {
 
 /** The text the bar shows, kept apart so tests can read it. */
 export function agentBarText(agent: AgentOnTab): string {
+  if (agent.paused) return `${agent.agent} is paused. You have this tab`
   return agent.active
-    ? `${agent.agent} is working in this tab`
+    ? `${agent.agent} is driving this tab`
     : `${agent.agent} is using this tab`
 }
 
-export function createAgentBar(container: HTMLElement): AgentBar {
+export function createAgentBar(
+  container: HTMLElement,
+  onAction: (key: string, action: 'pause' | 'resume') => void = () => {},
+): AgentBar {
+  const frame = document.createElement('div')
+  frame.className = 'frame'
+  frame.hidden = true
   const bar = document.createElement('div')
   bar.className = 'bar'
   bar.hidden = true
@@ -106,36 +136,70 @@ export function createAgentBar(container: HTMLElement): AgentBar {
   const text = document.createElement('span')
   const task = document.createElement('span')
   task.className = 'task'
+  const button = (label: string, primary = false) => {
+    const el = document.createElement('button')
+    el.type = 'button'
+    el.className = primary ? 'act primary' : 'act'
+    el.textContent = label
+    return el
+  }
+  const pause = button('Pause')
+  const takeOver = button('Take over', true)
+  const resume = button('Hand back', true)
   const hide = document.createElement('button')
   hide.className = 'hide'
   hide.type = 'button'
   hide.textContent = 'Hide'
-  bar.append(dot, text, task, hide)
-  container.append(bar)
+  hide.setAttribute('aria-label', 'Hide this bar')
+  bar.append(dot, text, task, pause, takeOver, resume, hide)
+  container.append(frame, bar)
 
   // Hidden by the person: stays hidden on this page until another agent or task shows up.
   let hiddenFor: string | null = null
   let shownFor: string | null = null
+  let current: AgentOnTab | null = null
   hide.addEventListener('click', () => {
     hiddenFor = shownFor
     bar.hidden = true
+    frame.hidden = true
   })
+  // Pause and Take over both stop the agent; Take over says the tab is now the person's.
+  pause.addEventListener(
+    'click',
+    () => current && onAction(current.key, 'pause'),
+  )
+  takeOver.addEventListener(
+    'click',
+    () => current && onAction(current.key, 'pause'),
+  )
+  resume.addEventListener(
+    'click',
+    () => current && onAction(current.key, 'resume'),
+  )
 
   return {
     update(agent) {
+      current = agent
       const id = agent ? `${agent.agent}|${agent.task ?? ''}` : null
       shownFor = id
       if (!agent || id === hiddenFor) {
         bar.hidden = true
+        frame.hidden = true
         return
       }
       text.textContent = agentBarText(agent)
-      task.textContent = agent.task ? `· ${agent.task}` : ''
+      task.textContent = agent.task && !agent.paused ? `· ${agent.task}` : ''
       bar.classList.toggle('idle', !agent.active)
+      bar.classList.toggle('paused', !!agent.paused)
+      pause.hidden = !!agent.paused
+      takeOver.hidden = !!agent.paused
+      resume.hidden = !agent.paused
+      frame.hidden = !agent.active || !!agent.paused
       bar.hidden = false
     },
     destroy() {
       bar.remove()
+      frame.remove()
     },
   }
 }

@@ -31,12 +31,18 @@ export default defineContentScript({
       zIndex: 2147483000,
       anchor: 'body',
       css: AGENT_BAR_CSS,
-      onMount: (container) => createAgentBar(container),
+      onMount: (container) =>
+        createAgentBar(container, (key, action) => {
+          void chrome.runtime
+            .sendMessage({ type: 'agent-tab-action', key, action })
+            .then(() => poll())
+            .catch(() => {})
+        }),
       onRemove: (mounted) => mounted?.destroy(),
     })
     ui.mount()
 
-    const poll = async () => {
+    async function poll() {
       if (document.visibilityState !== 'visible') return
       let response: AgentTabPollResponse | undefined
       try {

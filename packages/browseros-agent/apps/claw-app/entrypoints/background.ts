@@ -9,7 +9,7 @@ import { defineBackground } from 'wxt/utils/define-background'
 import { resolveBrowserOSServerBaseUrl } from '@/modules/api/browseros-ports'
 import { type Attention, registerAttention } from '@/modules/attention/register'
 import { createRecordingsRelay } from '@/modules/recorder'
-import { agentOnTab } from '@/modules/takeover/agent-bar'
+import { type AgentTabAction, agentOnTab } from '@/modules/takeover/agent-bar'
 import type { TakeoverResolveMessage } from '@/modules/takeover/takeover.types'
 import { createTakeoverBridge } from '@/modules/takeover/takeover-bridge'
 import { registerExtensionUpdates } from '@/modules/updates/register'
@@ -57,6 +57,43 @@ export default defineBackground(() => {
     resolveServerBaseUrl: resolveBrowserOSServerBaseUrl,
     liveSessions: takeover.liveSessions,
   })
+  // Juno's agent roster, for the top bar's Pause and Take over. Read briefly cached, since
+  // every open tab polls.
+  let roster: { at: number; paused: Set<string> } | null = null
+  const handsoff = async (path: string, init?: RequestInit) =>
+    fetch(`${await resolveBrowserOSServerBaseUrl()}/api/v1/handsoff${path}`, {
+      ...init,
+      headers: { 'content-type': 'application/json' },
+    })
+  const flat = (name: string) =>
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '')
+      .startsWith('claude')
+      ? 'claude'
+      : name.toLowerCase()
+  const agentPaused = async (key: string): Promise<boolean> => {
+    if (!roster || Date.now() - roster.at > 1500) {
+      const body = (await (await handsoff('/agents')).json()) as {
+        agents: { name: string; paused: boolean }[]
+      }
+      roster = {
+        at: Date.now(),
+        paused: new Set(
+          body.agents.filter((a) => a.paused).map((a) => flat(a.name)),
+        ),
+      }
+    }
+    return roster.paused.has(flat(key))
+  }
+  const setAgentPaused = async (key: string, action: 'pause' | 'resume') => {
+    await handsoff(`/agents/${encodeURIComponent(key)}`, {
+      method: 'POST',
+      body: JSON.stringify({ action }),
+    })
+    roster = null
+  }
+
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const takeoverMessage = message as { type?: unknown }
     if (takeoverMessage.type === 'takeover-poll') {
@@ -77,12 +114,20 @@ export default defineBackground(() => {
         sendResponse({ agent: null })
         return false
       }
-      void takeover
-        .liveSessions()
-        .then((sessions) =>
-          sendResponse({ agent: agentOnTab(sessions, tabId) }),
-        )
+      void (async () => {
+        const agent = agentOnTab(await takeover.liveSessions(), tabId)
+        if (agent) agent.paused = await agentPaused(agent.key)
+        return agent
+      })()
+        .then((agent) => sendResponse({ agent }))
         .catch(() => sendResponse({ agent: null }))
+      return true
+    }
+    if (takeoverMessage.type === 'agent-tab-action') {
+      const { key, action } = message as AgentTabAction
+      void setAgentPaused(key, action)
+        .then(() => sendResponse({ ok: true }))
+        .catch(() => sendResponse({ ok: false }))
       return true
     }
     if (takeoverMessage.type === 'takeover-resolve') {
