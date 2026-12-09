@@ -46,7 +46,7 @@ export function CockpitOnboarding({
     <section className="flex flex-col" aria-label="Getting started">
       <div className="flex items-center gap-3.5">
         <img
-          src="/icons/browserclaw.svg"
+          src="/icons/juno.svg"
           alt=""
           aria-hidden
           className="size-10 shrink-0 rounded-[10px]"

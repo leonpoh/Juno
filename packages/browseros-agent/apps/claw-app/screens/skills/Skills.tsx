@@ -366,7 +366,7 @@ function EmptySkills({
         className="grid size-[104px] place-items-center rounded-[30px] border border-accent-tint-2 bg-accent-tint shadow-card"
       >
         <img
-          src="/icons/browserclaw.svg"
+          src="/icons/juno.svg"
           alt=""
           className="size-[60px] rounded-[15px]"
         />

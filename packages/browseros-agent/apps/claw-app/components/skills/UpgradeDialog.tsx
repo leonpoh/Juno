@@ -36,7 +36,7 @@ export function UpgradeDialog({ open, onOpenChange }: UpgradeDialogProps) {
       >
         <div className="flex items-center gap-3.5 border-border-2 border-b bg-accent-tint px-6 pt-6 pb-5">
           <img
-            src="/icons/browserclaw.svg"
+            src="/icons/juno.svg"
             alt=""
             aria-hidden
             className="size-[46px] rounded-xl"

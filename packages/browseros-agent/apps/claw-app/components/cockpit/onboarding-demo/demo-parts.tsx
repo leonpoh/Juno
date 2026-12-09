@@ -19,7 +19,7 @@ import type { BadgeState } from './timeline'
 export function DemoNeoMark({ className }: { className?: string }) {
   return (
     <img
-      src="/icons/browserclaw.svg"
+      src="/icons/juno.svg"
       alt=""
       aria-hidden
       draggable={false}

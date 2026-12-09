@@ -121,8 +121,58 @@ pub struct Agents {
     state: Mutex<(Saved, Vec<TokenUse>)>,
 }
 
+/// One agent however its app spells it: "Claude Code", "claude-code" and "claude" are all the
+/// same Claude, so they share one roster entry, one allowance and one pause.
 fn key(name: &str) -> String {
-    name.trim().to_ascii_lowercase()
+    let name = name.trim().to_ascii_lowercase();
+    let (top, rest) = match name.split_once('/') {
+        Some((top, rest)) => (top.to_string(), Some(rest.to_string())),
+        None => (name.clone(), None),
+    };
+    let flat: String = top.chars().filter(char::is_ascii_alphanumeric).collect();
+    let top = if flat.starts_with("claude") {
+        "claude".to_string()
+    } else {
+        top
+    };
+    match rest {
+        Some(rest) => format!("{top}/{rest}"),
+        None => top,
+    }
+}
+
+/// How a top-level agent is shown: "Claude" for every spelling of Claude, else as it named itself.
+fn display_name(name: &str) -> String {
+    if key(name) == "claude" {
+        "Claude".to_string()
+    } else {
+        name.to_string()
+    }
+}
+
+/// Folds entries saved under older spellings into one: the earliest first sighting, the latest
+/// last one, paused if any was, and removed only if every one was.
+fn merge_spellings(saved: Saved) -> Saved {
+    let mut agents: BTreeMap<String, AgentRecord> = BTreeMap::new();
+    for (id, record) in saved.agents {
+        let id = key(&id);
+        match agents.get_mut(&id) {
+            Some(kept) => {
+                kept.first_seen_ms = kept.first_seen_ms.min(record.first_seen_ms);
+                kept.last_seen_ms = kept.last_seen_ms.max(record.last_seen_ms);
+                kept.paused |= record.paused;
+                kept.removed &= record.removed;
+            }
+            None => {
+                let mut record = record;
+                if parent_of(&id).is_none() {
+                    record.name = display_name(&record.name);
+                }
+                agents.insert(id, record);
+            }
+        }
+    }
+    Saved { agents }
 }
 
 /// `claude/researcher/web` -> `claude/researcher`.
@@ -164,6 +214,7 @@ impl Agents {
                 None
             })
             .unwrap_or_default();
+        let saved = merge_spellings(saved);
         let uses = store
             .load::<Vec<TokenUse>>(TOKENS_FILE)
             .ok()
@@ -193,7 +244,11 @@ impl Agents {
         let mut added = false;
         for (depth, id) in lineage(name).into_iter().enumerate() {
             let display = if depth == 0 {
-                name.to_string()
+                if parent_of(&id).is_none() {
+                    display_name(name)
+                } else {
+                    name.to_string()
+                }
             } else {
                 id.clone()
             };
@@ -483,6 +538,50 @@ mod tests {
             .unwrap_or_else(|| unreachable!());
         assert_eq!(claude.tokens_today, 1_100);
         assert_eq!(claude.children, vec!["claude/researcher".to_string()]);
+    }
+
+    #[tokio::test]
+    async fn every_spelling_of_claude_is_one_agent() {
+        let (_dir, agents) = agents();
+        agents.seen("claude-code").await;
+        agents.seen("Claude Code").await;
+        agents.seen("claude").await;
+        let roster = agents.roster().await;
+        assert_eq!(roster.len(), 1);
+        assert_eq!(roster[0].record.name, "Claude");
+        assert!(
+            agents
+                .update("Claude Code", |agent| agent.paused = true)
+                .await
+                .is_some()
+        );
+        assert!(agents.stopped("claude").await.is_some());
+    }
+
+    #[test]
+    fn older_spellings_merge_and_stay_removed_only_if_all_were() {
+        let record = |name: &str, removed: bool| AgentRecord {
+            name: name.into(),
+            first_seen_ms: 1,
+            last_seen_ms: 2,
+            paused: false,
+            removed,
+            limits: TokenLimits::default(),
+            extra: BTreeMap::new(),
+        };
+        let mut saved = Saved::default();
+        saved
+            .agents
+            .insert("claude-code".into(), record("claude-code", true));
+        saved
+            .agents
+            .insert("claude code".into(), record("Claude Code", false));
+        saved.agents.insert("codex".into(), record("Codex", true));
+        let merged = merge_spellings(saved);
+        assert_eq!(merged.agents.len(), 2);
+        assert_eq!(merged.agents["claude"].name, "Claude");
+        assert!(!merged.agents["claude"].removed);
+        assert!(merged.agents["codex"].removed);
     }
 
     #[tokio::test]

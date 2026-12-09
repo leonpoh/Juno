@@ -154,7 +154,7 @@ function Takeover({
           )}
         >
           <img
-            src="/icons/browserclaw.svg"
+            src="/icons/juno.svg"
             alt=""
             draggable={false}
             className="size-4"

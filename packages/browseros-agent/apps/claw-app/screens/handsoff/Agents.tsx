@@ -33,7 +33,9 @@ export function Agents() {
   const agents = useAgents()
   const roster = agents.data?.agents ?? []
   const byName = new Map(roster.map((a) => [a.name.toLowerCase(), a]))
-  const tops = roster.filter((a) => !a.parent)
+  const tops = roster.filter((a) => !a.parent && !a.removed)
+  // Removed agents stay restorable, folded away below the ones working for you.
+  const removed = roster.filter((a) => !a.parent && a.removed)
   return (
     <Page>
       <PageHeader
@@ -45,7 +47,7 @@ export function Agents() {
           </Link>
         }
       />
-      {agents.isSuccess && roster.length === 0 && (
+      {agents.isSuccess && tops.length === 0 && (
         <div className="rounded-xl border border-dashed p-8 text-center">
           <p className="font-medium">No agents yet</p>
           <p className="mt-1 text-muted-foreground text-sm">
@@ -59,6 +61,23 @@ export function Agents() {
           <AgentTree key={agent.name} agent={agent} byName={byName} depth={0} />
         ))}
       </div>
+      {removed.length > 0 && (
+        <details className="mt-6">
+          <summary className="cursor-pointer text-muted-foreground text-sm">
+            Removed ({removed.length})
+          </summary>
+          <div className="mt-3 grid gap-3">
+            {removed.map((agent) => (
+              <AgentTree
+                key={agent.name}
+                agent={agent}
+                byName={byName}
+                depth={0}
+              />
+            ))}
+          </div>
+        </details>
+      )}
     </Page>
   )
 }
