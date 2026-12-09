@@ -362,6 +362,21 @@ impl Mission {
         Some(errand)
     }
 
+    /// Removes an errand that has ended (stopped or done), so it leaves Home. A running or
+    /// paused errand stays: stop it first. Returns whether it was removed.
+    pub async fn remove(&self, id: &str) -> bool {
+        let mut state = self.state.lock().await;
+        let ended = state
+            .errands
+            .get(id)
+            .is_some_and(|e| e.stopped_reason.is_some() || e.done_summary.is_some());
+        if ended {
+            state.errands.remove(id);
+            self.save(&state);
+        }
+        ended
+    }
+
     /// Stops every errand at once: the one button that stops them all.
     pub async fn stop_all(&self, reason: &str) -> usize {
         let mut state = self.state.lock().await;
@@ -693,6 +708,23 @@ mod tests {
                 .and_then(|e| e.stopped_reason)
                 .is_some()
         );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn only_an_ended_errand_can_be_removed() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let store = JsonStore::at(dir.path().to_path_buf());
+        let mission = Mission::open(store.clone());
+        let errand = mission
+            .report(None, Some("Shop"), status("s1", "Browsing"))
+            .await;
+        assert!(!mission.remove(&errand.id).await, "a live errand stays");
+        assert!(mission.get(&errand.id).await.is_some());
+        mission.stop_all("Stopped by you").await;
+        assert!(mission.remove(&errand.id).await);
+        assert!(Mission::open(store).get(&errand.id).await.is_none());
+        assert!(!mission.remove(&errand.id).await);
         Ok(())
     }
 }

@@ -253,12 +253,23 @@ pub(super) struct ErrandAction {
     max_minutes: Option<u32>,
 }
 
-/// POST /api/v1/handsoff/errands/{id}: pause, resume, stop, redirect, or change the budget.
+/// POST /api/v1/handsoff/errands/{id}: pause, resume, stop, redirect, change the budget, or
+/// remove an errand that has ended.
 pub(super) async fn errand_action(
     State(state): State<AppState>,
     Path(id): Path<String>,
     Json(body): Json<ErrandAction>,
 ) -> Result<Json<Value>, StatusCode> {
+    if body.action == "remove" {
+        // Only an errand that has ended can leave Home; a live one must be stopped first.
+        return if state.handsoff.mission.remove(&id).await {
+            Ok(Json(json!({ "removed": id })))
+        } else if state.handsoff.mission.get(&id).await.is_some() {
+            Err(StatusCode::CONFLICT)
+        } else {
+            Err(StatusCode::NOT_FOUND)
+        };
+    }
     let errand = state
         .handsoff
         .mission

@@ -20,6 +20,7 @@ import {
   Pause,
   Play,
   Send,
+  Trash2,
 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
@@ -281,14 +282,25 @@ export function ErrandCardView({ errand }: { errand: ErrandCard }) {
                 <Pause /> Pause
               </Button>
             )}
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => action.mutate({ id: errand.id, action: 'stop' })}
-            >
-              Stop
-            </Button>
+            {!errand.stoppedReason && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => action.mutate({ id: errand.id, action: 'stop' })}
+              >
+                Stop
+              </Button>
+            )}
           </>
+        )}
+        {(finished || errand.stoppedReason) && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => action.mutate({ id: errand.id, action: 'remove' })}
+          >
+            <Trash2 /> Remove
+          </Button>
         )}
         <Button
           size="sm"

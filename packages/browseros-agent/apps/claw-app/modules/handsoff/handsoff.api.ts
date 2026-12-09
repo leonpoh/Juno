@@ -151,7 +151,7 @@ export function useErrandAction() {
   return useHandsoffMutation(
     (body: {
       id: string
-      action: 'pause' | 'resume' | 'stop' | 'redirect' | 'budget'
+      action: 'pause' | 'resume' | 'stop' | 'remove' | 'redirect' | 'budget'
       redirect?: string
       maxActions?: number
       maxMinutes?: number
