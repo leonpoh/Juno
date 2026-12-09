@@ -9,6 +9,7 @@ import { defineBackground } from 'wxt/utils/define-background'
 import { resolveBrowserOSServerBaseUrl } from '@/modules/api/browseros-ports'
 import { type Attention, registerAttention } from '@/modules/attention/register'
 import { createRecordingsRelay } from '@/modules/recorder'
+import { agentOnTab } from '@/modules/takeover/agent-bar'
 import type { TakeoverResolveMessage } from '@/modules/takeover/takeover.types'
 import { createTakeoverBridge } from '@/modules/takeover/takeover-bridge'
 import { registerExtensionUpdates } from '@/modules/updates/register'
@@ -68,6 +69,20 @@ export default defineBackground(() => {
         .pollForTab(tabId)
         .then(sendResponse)
         .catch(() => sendResponse({ active: false }))
+      return true
+    }
+    if (takeoverMessage.type === 'agent-tab-poll') {
+      const tabId = sender.tab?.id
+      if (typeof tabId !== 'number') {
+        sendResponse({ agent: null })
+        return false
+      }
+      void takeover
+        .liveSessions()
+        .then((sessions) =>
+          sendResponse({ agent: agentOnTab(sessions, tabId) }),
+        )
+        .catch(() => sendResponse({ agent: null }))
       return true
     }
     if (takeoverMessage.type === 'takeover-resolve') {
