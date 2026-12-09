@@ -147,6 +147,7 @@ function useIsMobile() {
 }
 
 interface AnimatedSidebarContextValue {
+  docked: boolean;
   isMobile: boolean;
   layoutId: string;
   open: boolean;
@@ -205,6 +206,8 @@ export interface AnimatedSidebarProviderProps
   openMobile?: boolean;
   defaultOpenMobile?: boolean;
   onOpenMobileChange?: (open: boolean) => void;
+  /** Juno: keep the sidebar docked on the left at every width, never a sheet. */
+  docked?: boolean;
   style?: SidebarProviderStyle;
 }
 
@@ -216,6 +219,7 @@ export function AnimatedSidebarProvider({
   openMobile,
   defaultOpenMobile = false,
   onOpenMobileChange,
+  docked = false,
   className,
   style,
   ...props
@@ -223,7 +227,8 @@ export function AnimatedSidebarProvider({
   const [internalOpen, setInternalOpen] = useState(defaultOpen);
   const [internalOpenMobile, setInternalOpenMobile] =
     useState(defaultOpenMobile);
-  const isMobile = useIsMobile();
+  const narrow = useIsMobile();
+  const isMobile = docked ? false : narrow;
   const reduce = useReducedMotion() ?? false;
   const generatedId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -269,6 +274,7 @@ export function AnimatedSidebarProvider({
   return (
     <AnimatedSidebarContext.Provider
       value={{
+        docked,
         isMobile,
         layoutId: `${generatedId}-active`,
         open: desktopOpen,
@@ -549,7 +555,8 @@ export const AnimatedSidebar = forwardRef<HTMLElement, AnimatedSidebarProps>(
         }
         style={style}
         className={cn(
-          "group/sidebar relative hidden h-auto shrink-0 md:block will-change-[width]",
+          "group/sidebar relative h-auto shrink-0 will-change-[width]",
+          context.docked ? "block" : "hidden md:block",
           "peer",
           side === "right" && "order-last",
           className,
