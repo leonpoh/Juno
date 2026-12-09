@@ -41,7 +41,7 @@ import { AgentNotes } from './AgentNotes'
 
 const CHAT_URL = 'http://127.0.0.1:9211'
 
-/** The usual details, shown even while empty so the person can fill one in. */
+/** The usual details: suggested when adding one, and shown in this order once filled. */
 const FIELDS: [string, string][] = [
   ['fullName', 'Full name'],
   ['preferredName', 'Preferred name'],
@@ -98,6 +98,8 @@ export function VaultPage() {
   const [draft, setDraft] = useState<Vault | null>(null)
   const [dirty, setDirty] = useState(false)
   const [asked, setAsked] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const [addingCv, setAddingCv] = useState(false)
 
   // Agents save while the page is open: follow the server unless the person is mid-edit.
   useEffect(() => {
@@ -123,6 +125,10 @@ export function VaultPage() {
         fields: { ...draft.profile.fields, [key]: value },
       },
     })
+  const removeField = (key: string) => {
+    const { [key]: _value, ...fields } = draft.profile.fields
+    edit({ ...draft, profile: { ...draft.profile, fields } })
+  }
   const setScope = (key: string, value: Sharing) =>
     edit({ ...draft, scopes: { ...draft.scopes, [key]: value } })
   const onSave = () => save.mutate(draft, { onSuccess: () => setDirty(false) })
@@ -143,14 +149,25 @@ export function VaultPage() {
     })
   }
 
+  const recent = vault.data?.recent ?? []
+  const cvText = draft.profile.cvs[0]?.text.trim() ?? ''
   const extra = Object.keys(draft.profile.fields).filter(
     (key) => !FIELDS.some(([field]) => field === key) && !HIDDEN.has(key),
   )
+  // Only what the vault holds, the usual details first.
   const rows: [string, string][] = [
-    ...FIELDS,
+    ...FIELDS.filter(([key]) => key in draft.profile.fields),
     ...extra.map((key): [string, string] => [key, labelOf(key)]),
   ]
-  const recent = vault.data?.recent ?? []
+  const answers = Object.entries(draft.answers)
+  const { workHistory, education, skills } = draft.profile
+  const hasWork =
+    !!cvText ||
+    workHistory.length > 0 ||
+    education.length > 0 ||
+    skills.length > 0
+  const empty =
+    rows.length === 0 && answers.length === 0 && !hasWork && recent.length === 0
   const cv = draft.profile.cvs[0]
 
   const fillFromCv = async () => {
@@ -223,163 +240,199 @@ export function VaultPage() {
         </Section>
       )}
 
-      <Section
-        title="About you"
-        hint="Each detail says who may get it. Agents ask you before sharing anything not set to share freely."
-      >
-        <div className="grid gap-2">
-          {rows.map(([key, label]) => (
-            <FieldRow
-              key={key}
-              id={key}
-              label={label}
-              value={draft.profile.fields[key] ?? ''}
-              sharing={draft.scopes[key] ?? 'ask'}
-              from={draft.sources?.[key]?.from}
-              onValue={(value) => setField(key, value)}
-              onSharing={(value) => setScope(key, value)}
-            />
-          ))}
-          <AddDetail onAdd={setField} />
-        </div>
-      </Section>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
+          <Plus /> Add a detail
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => setAddingCv(true)}>
+          <FileUser /> Add your CV
+        </Button>
+        <Link
+          to="/spending"
+          className={buttonVariants({ variant: 'outline', size: 'sm' })}
+        >
+          <CreditCard /> Add a card
+        </Link>
+      </div>
 
-      <Section
-        title="Answers"
-        hint="Your answers to form questions. Agents reuse them instead of asking again."
-      >
-        <div className="divide-y rounded-xl border">
-          {Object.entries(draft.answers).length === 0 && (
-            <p className="p-4 text-muted-foreground text-sm">
-              Nothing yet. When an agent meets a question it can't answer from
-              here, it asks you once and saves your answer.
-            </p>
-          )}
-          {Object.entries(draft.answers).map(([key, answer]) => (
-            <div
-              key={key}
-              className="flex items-center gap-3 px-4 py-2 text-sm"
-            >
-              <span className="min-w-0 flex-1">{answer.question}</span>
-              <Input
-                className="max-w-xs"
-                value={answer.answer}
-                onChange={(e) =>
+      {adding && (
+        <div className="mt-4">
+          <AddDetail
+            onAdd={(key, value) => {
+              setField(key, value)
+              setAdding(false)
+            }}
+            onCancel={() => setAdding(false)}
+          />
+        </div>
+      )}
+
+      {empty && !adding && !addingCv && (
+        <p className="mt-8 rounded-xl border border-dashed p-6 text-center text-muted-foreground text-sm">
+          Your vault is empty. As your agents work, they save what they learn
+          about you here, and you can undo anything. You can also add things
+          yourself.
+        </p>
+      )}
+
+      {rows.length > 0 && (
+        <Section
+          title="About you"
+          hint="Each detail says who may get it. Agents ask you before sharing anything not set to share freely."
+        >
+          <div className="grid gap-2">
+            {rows.map(([key, label]) => (
+              <FieldRow
+                key={key}
+                id={key}
+                label={label}
+                value={draft.profile.fields[key] ?? ''}
+                sharing={draft.scopes[key] ?? 'ask'}
+                from={draft.sources?.[key]?.from}
+                onValue={(value) => setField(key, value)}
+                onSharing={(value) => setScope(key, value)}
+                onRemove={() => removeField(key)}
+              />
+            ))}
+          </div>
+        </Section>
+      )}
+
+      {answers.length > 0 && (
+        <Section
+          title="Answers"
+          hint="Your answers to form questions. Agents reuse them instead of asking again."
+        >
+          <div className="divide-y rounded-xl border">
+            {answers.map(([key, answer]) => (
+              <div
+                key={key}
+                className="flex items-center gap-3 px-4 py-2 text-sm"
+              >
+                <span className="min-w-0 flex-1">{answer.question}</span>
+                <Input
+                  className="max-w-xs"
+                  value={answer.answer}
+                  onChange={(e) =>
+                    edit({
+                      ...draft,
+                      answers: {
+                        ...draft.answers,
+                        [key]: { ...answer, answer: e.target.value },
+                      },
+                    })
+                  }
+                />
+                <span className="w-16 text-muted-foreground text-xs">
+                  used {answer.used}×
+                </span>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label="Forget"
+                  onClick={() => {
+                    const { [key]: _gone, ...rest } = draft.answers
+                    edit({ ...draft, answers: rest })
+                  }}
+                >
+                  <Trash2 />
+                </Button>
+              </div>
+            ))}
+          </div>
+        </Section>
+      )}
+
+      {(hasWork || addingCv) && (
+        <Section
+          title="Work and education"
+          icon={<FileUser className="size-4" />}
+          hint="Paste your CV once and let your agent fill in the rest."
+        >
+          <div className="grid gap-3">
+            <Textarea
+              rows={5}
+              value={cv?.text ?? ''}
+              onChange={(e) => setCv({ text: e.target.value })}
+              placeholder="Paste your CV's text here"
+              aria-label="CV text"
+            />
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                variant="outline"
+                disabled={!cv?.text.trim()}
+                onClick={fillFromCv}
+              >
+                <Sparkles /> Fill in from my CV
+              </Button>
+              <span className="text-muted-foreground text-xs">
+                {asked
+                  ? 'Asked your agent in the chat. What it saves shows under "New in your vault".'
+                  : 'Your agent reads it and saves your jobs, schools and skills here.'}
+              </span>
+            </div>
+            <Input
+              value={cv?.path ?? ''}
+              onChange={(e) => setCv({ path: e.target.value })}
+              placeholder="CV file on this computer, for uploads you approve (optional)"
+              aria-label="CV file"
+            />
+            {workHistory.length > 0 && (
+              <List
+                items={workHistory.map(
+                  (job) =>
+                    `${job.title} at ${job.company}${job.start ? ` (${job.start}${job.end ? ` to ${job.end}` : ''})` : ''}`,
+                )}
+                onRemove={(at) =>
                   edit({
                     ...draft,
-                    answers: {
-                      ...draft.answers,
-                      [key]: { ...answer, answer: e.target.value },
+                    profile: {
+                      ...draft.profile,
+                      workHistory: workHistory.filter((_, i) => i !== at),
                     },
                   })
                 }
               />
-              <span className="w-16 text-muted-foreground text-xs">
-                used {answer.used}×
-              </span>
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label="Forget"
-                onClick={() => {
-                  const { [key]: _gone, ...rest } = draft.answers
-                  edit({ ...draft, answers: rest })
-                }}
-              >
-                <Trash2 />
-              </Button>
-            </div>
-          ))}
-        </div>
-      </Section>
-
-      <Section
-        title="Work and education"
-        icon={<FileUser className="size-4" />}
-        hint="Paste your CV once and let your agent fill in the rest."
-      >
-        <div className="grid gap-3">
-          <Textarea
-            rows={5}
-            value={cv?.text ?? ''}
-            onChange={(e) => setCv({ text: e.target.value })}
-            placeholder="Paste your CV's text here"
-            aria-label="CV text"
-          />
-          <div className="flex flex-wrap items-center gap-3">
-            <Button
-              variant="outline"
-              disabled={!cv?.text.trim()}
-              onClick={fillFromCv}
-            >
-              <Sparkles /> Fill in from my CV
-            </Button>
-            <span className="text-muted-foreground text-xs">
-              {asked
-                ? 'Asked your agent in the chat. What it saves shows under "New in your vault".'
-                : 'Your agent reads it and saves your jobs, schools and skills here.'}
-            </span>
+            )}
+            {education.length > 0 && (
+              <List
+                items={education.map((school) =>
+                  [school.qualification, school.field, school.school]
+                    .filter(Boolean)
+                    .join(', '),
+                )}
+                onRemove={(at) =>
+                  edit({
+                    ...draft,
+                    profile: {
+                      ...draft.profile,
+                      education: education.filter((_, i) => i !== at),
+                    },
+                  })
+                }
+              />
+            )}
+            {skills.length > 0 && (
+              <Input
+                value={skills.join(', ')}
+                onChange={(e) =>
+                  edit({
+                    ...draft,
+                    profile: {
+                      ...draft.profile,
+                      skills: e.target.value
+                        .split(',')
+                        .map((s) => s.trim())
+                        .filter(Boolean),
+                    },
+                  })
+                }
+                aria-label="Skills"
+              />
+            )}
           </div>
-          <Input
-            value={cv?.path ?? ''}
-            onChange={(e) => setCv({ path: e.target.value })}
-            placeholder="CV file on this computer, for uploads you approve (optional)"
-            aria-label="CV file"
-          />
-          <List
-            empty="No jobs yet."
-            items={draft.profile.workHistory.map(
-              (job) =>
-                `${job.title} at ${job.company}${job.start ? ` (${job.start}${job.end ? ` to ${job.end}` : ''})` : ''}`,
-            )}
-            onRemove={(at) =>
-              edit({
-                ...draft,
-                profile: {
-                  ...draft.profile,
-                  workHistory: draft.profile.workHistory.filter(
-                    (_, i) => i !== at,
-                  ),
-                },
-              })
-            }
-          />
-          <List
-            empty="No schools or courses yet."
-            items={draft.profile.education.map((school) =>
-              [school.qualification, school.field, school.school]
-                .filter(Boolean)
-                .join(', '),
-            )}
-            onRemove={(at) =>
-              edit({
-                ...draft,
-                profile: {
-                  ...draft.profile,
-                  education: draft.profile.education.filter((_, i) => i !== at),
-                },
-              })
-            }
-          />
-          <Input
-            value={draft.profile.skills.join(', ')}
-            onChange={(e) =>
-              edit({
-                ...draft,
-                profile: {
-                  ...draft.profile,
-                  skills: e.target.value
-                    .split(',')
-                    .map((s) => s.trim())
-                    .filter(Boolean),
-                },
-              })
-            }
-            placeholder="Skills, separated by commas"
-            aria-label="Skills"
-          />
-        </div>
-      </Section>
+        </Section>
+      )}
 
       <Logins />
       <Cards />
@@ -419,6 +472,7 @@ function FieldRow({
   from,
   onValue,
   onSharing,
+  onRemove,
 }: {
   id: string
   label: string
@@ -427,9 +481,10 @@ function FieldRow({
   from?: string
   onValue: (value: string) => void
   onSharing: (value: Sharing) => void
+  onRemove: () => void
 }) {
   return (
-    <div className="grid grid-cols-[10rem_1fr_11rem] items-center gap-2">
+    <div className="grid grid-cols-[10rem_1fr_11rem_2rem] items-center gap-2">
       <label htmlFor={`f-${id}`} className="text-sm">
         {label}
         {from && (
@@ -455,22 +510,46 @@ function FieldRow({
           </option>
         ))}
       </select>
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        aria-label={`Delete ${label}`}
+        onClick={onRemove}
+      >
+        <Trash2 />
+      </Button>
     </div>
   )
 }
 
-function AddDetail({ onAdd }: { onAdd: (key: string, value: string) => void }) {
+function AddDetail({
+  onAdd,
+  onCancel,
+}: {
+  onAdd: (key: string, value: string) => void
+  onCancel: () => void
+}) {
   const [label, setLabel] = useState('')
   const [value, setValue] = useState('')
-  const key = keyOf(label)
+  const known = FIELDS.find(
+    ([, name]) => name.toLowerCase() === label.trim().toLowerCase(),
+  )
+  const key = known ? known[0] : keyOf(label)
   return (
-    <div className="grid grid-cols-[10rem_1fr_11rem] items-center gap-2">
+    <div className="grid grid-cols-[10rem_1fr_auto_auto] items-center gap-2">
       <Input
+        autoFocus
+        list="vault-details"
         value={label}
         onChange={(e) => setLabel(e.target.value)}
-        placeholder="Another detail"
+        placeholder="What, e.g. Phone"
         aria-label="New detail name"
       />
+      <datalist id="vault-details">
+        {FIELDS.map(([field, name]) => (
+          <option key={field} value={name} />
+        ))}
+      </datalist>
       <Input
         value={value}
         onChange={(e) => setValue(e.target.value)}
@@ -478,15 +557,13 @@ function AddDetail({ onAdd }: { onAdd: (key: string, value: string) => void }) {
         aria-label="New detail value"
       />
       <Button
-        variant="outline"
         disabled={!key || !value.trim()}
-        onClick={() => {
-          onAdd(key, value.trim())
-          setLabel('')
-          setValue('')
-        }}
+        onClick={() => onAdd(key, value.trim())}
       >
-        <Plus /> Add
+        Add
+      </Button>
+      <Button variant="ghost" onClick={onCancel}>
+        Cancel
       </Button>
     </div>
   )
@@ -494,18 +571,13 @@ function AddDetail({ onAdd }: { onAdd: (key: string, value: string) => void }) {
 
 function List({
   items,
-  empty,
   onRemove,
 }: {
   items: string[]
-  empty: string
   onRemove: (at: number) => void
 }) {
   return (
     <div className="divide-y rounded-xl border">
-      {items.length === 0 && (
-        <p className="p-3 text-muted-foreground text-sm">{empty}</p>
-      )}
       {items.map((item, at) => (
         <div
           // biome-ignore lint/suspicious/noArrayIndexKey: two jobs can read the same, and the list only changes by removing rows
@@ -533,6 +605,7 @@ function Logins() {
   const list = (accounts.data?.accounts ?? []).filter(
     (account) => account.status !== 'closed' && account.status !== 'abandoned',
   )
+  if (list.length === 0) return null
   return (
     <Section
       title="Logins"
@@ -540,11 +613,6 @@ function Logins() {
       hint="Accounts your agents made for you. Passwords are kept in the browser's password store; no agent ever sees one."
     >
       <div className="divide-y rounded-xl border">
-        {list.length === 0 && (
-          <p className="p-3 text-muted-foreground text-sm">
-            None yet. An agent asks you before it signs up anywhere.
-          </p>
-        )}
         {list.map((account) => (
           <div
             key={account.id}
@@ -580,6 +648,7 @@ function Logins() {
 function Cards() {
   const wallet = useWallet()
   const cards = wallet.data?.cards ?? []
+  if (cards.length === 0) return null
   return (
     <Section
       title="Cards"
@@ -587,9 +656,6 @@ function Cards() {
       hint="Kept in the browser's encrypted card store. Agents can pay only with your OK, and never see the number."
     >
       <div className="divide-y rounded-xl border">
-        {cards.length === 0 && (
-          <p className="p-3 text-muted-foreground text-sm">No saved card.</p>
-        )}
         {cards.map((card) => (
           <div
             key={card.cardId}

@@ -213,12 +213,13 @@ export function useWatchChange() {
 }
 
 /** Steps agents took, newest first; one errand's when given. */
-export function useSteps(errand?: string) {
+/** Recent steps, or only one errand's or one task's (a History session id). */
+export function useSteps(errand?: string, session?: string) {
   return useQuery({
-    queryKey: [...KEY, 'steps', errand ?? ''],
+    queryKey: [...KEY, 'steps', errand ?? '', session ?? ''],
     queryFn: () =>
       call<{ steps: ActivityStep[] }>(
-        `/steps?limit=60${errand ? `&errand=${encodeURIComponent(errand)}` : ''}`,
+        `/steps?limit=60${errand ? `&errand=${encodeURIComponent(errand)}` : ''}${session ? `&session=${encodeURIComponent(session)}` : ''}`,
       ),
     refetchInterval: 5_000,
   })

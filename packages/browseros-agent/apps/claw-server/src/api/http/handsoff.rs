@@ -524,6 +524,8 @@ pub(super) struct StepsQuery {
     limit: Option<usize>,
     errand: Option<String>,
     agent: Option<String>,
+    /// One task's steps (a session id from History).
+    session: Option<String>,
 }
 
 /// GET /api/v1/handsoff/steps: each step agents took, newest first, with its reason.
@@ -532,9 +534,14 @@ pub(super) async fn steps(
     Query(query): Query<StepsQuery>,
 ) -> Json<Value> {
     let limit = query.limit.unwrap_or(100).min(500);
-    Json(json!({
-        "steps": state.handsoff.steps.recent(limit, query.errand.as_deref(), query.agent.as_deref()),
-    }))
+    let steps = match query.session.as_deref() {
+        Some(session) => state.handsoff.steps.for_session(session, limit),
+        None => state
+            .handsoff
+            .steps
+            .recent(limit, query.errand.as_deref(), query.agent.as_deref()),
+    };
+    Json(json!({ "steps": steps }))
 }
 
 #[derive(Deserialize, Default)]

@@ -16,7 +16,7 @@ export function AuditEmpty(props: AuditEmptyProps) {
       <EmptyCard
         icon={<History className="size-5" />}
         title="No tasks yet"
-        hint="When your AI agents use neo, each task is saved here so you can see what it did."
+        hint="When your AI agents use Juno, each task is saved here so you can see what it did."
         action={
           <ButtonLink href="#/mcp" variant="secondary" size="sm">
             Connect an agent

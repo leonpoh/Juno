@@ -108,6 +108,18 @@ impl Steps {
             .collect()
     }
 
+    /// One task's steps, newest first. Reads further back than `recent`, since a task's steps
+    /// can sit behind many others.
+    pub fn for_session(&self, session: &str, limit: usize) -> Vec<Step> {
+        let mut steps: Vec<Step> = self.store.tail_lines(STEPS_FILE, 5_000);
+        steps.reverse();
+        steps
+            .into_iter()
+            .filter(|step| step.session == session)
+            .take(limit)
+            .collect()
+    }
+
     pub fn get(&self, id: &str) -> Option<Step> {
         self.store
             .tail_lines::<Step>(STEPS_FILE, 5_000)
@@ -169,6 +181,14 @@ mod tests {
         assert_eq!(recent[0].outcome, StepOutcome::Done);
         assert_eq!(recent[2].action, "Fill in a form");
         assert!(steps.recent(10, Some("other"), None).is_empty());
+        assert_eq!(
+            steps.for_session(&recent[0].session, 10).len(),
+            recent
+                .iter()
+                .filter(|step| step.session == recent[0].session)
+                .count()
+        );
+        assert!(steps.for_session("no-such-task", 10).is_empty());
         assert_eq!(
             steps.get(&done.id).map(|step| step.why),
             Some(Some("The form asks for it".into()))

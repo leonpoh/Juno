@@ -17,6 +17,8 @@ export function AgentNotes() {
   const notes = useAgentNotes()
   const forget = useForgetNote()
   const list = notes.data?.notes ?? []
+  // Shown once there is something to show.
+  if (list.length === 0) return null
   return (
     <section aria-label="What agents remember" className="mt-6">
       <h2 className="font-semibold">What agents remember</h2>
@@ -25,11 +27,6 @@ export function AgentNotes() {
         card numbers.
       </p>
       <ul className="divide-y rounded-xl border">
-        {list.length === 0 && (
-          <li className="p-4 text-muted-foreground text-sm">
-            Nothing yet. Notes appear here as agents work.
-          </li>
-        )}
         {list.map((note) => (
           <li key={note.id} className="flex items-center gap-3 px-4 py-2">
             <div className="min-w-0 flex-1">

@@ -169,8 +169,8 @@ mod tests {
     use tempfile::tempdir;
 
     use super::{
-        SKILL_GROUP_PROMISES, SKILL_RUN_LIMIT, TabGrouping, embedded_browserclaw_skill, load_browserclaw_skill,
-        with_ultrafast,
+        SKILL_GROUP_PROMISES, SKILL_RUN_LIMIT, TabGrouping, embedded_browserclaw_skill,
+        load_browserclaw_skill, with_ultrafast,
     };
 
     const ROOT_ULTRAFAST_HEADING: &str = "## With ultrafast: start with pursue";

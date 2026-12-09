@@ -84,12 +84,15 @@ function StepRow({ step }: { step: ActivityStep }) {
 
 export function StepList({
   errand,
+  session,
   title = 'Steps, and why',
 }: {
   errand?: string
+  /** One History task's steps. */
+  session?: string
   title?: string
 }) {
-  const steps = useSteps(errand)
+  const steps = useSteps(errand, session)
   const list = steps.data?.steps ?? []
   if (list.length === 0) return null
   return (

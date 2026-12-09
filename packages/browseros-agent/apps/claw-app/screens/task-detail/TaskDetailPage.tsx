@@ -21,6 +21,7 @@ import {
   useUpdateAgentSettings,
 } from '@/modules/api/agent-settings.hooks'
 import { toastApiError } from '@/modules/toast/toast'
+import { StepList } from '@/screens/handsoff/StepList'
 import { PagesVisited } from './PagesVisited'
 import { ProfileNote } from './ProfileNote'
 import { ReplayTheater } from './ReplayTheater'
@@ -189,6 +190,7 @@ export function TaskDetailPage({ focus }: { focus?: 'player' } = {}) {
         />
         <TaskSteps {...stepList} />
       </div>
+      <StepList session={sessionId} title="What it changed, and why" />
       {hasRecording ? (
         <ReplayTheater
           open={fullScreen}
