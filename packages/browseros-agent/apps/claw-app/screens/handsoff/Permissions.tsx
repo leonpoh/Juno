@@ -5,7 +5,7 @@
  *
  * The permission ledger: every standing rule and remembered grant, grouped by scope from the
  * widest to the narrowest (everyone, one agent, one site, one errand), each revocable in one
- * click, plus a form for new rules and the consent audit. A narrower scope wins over a wider one,
+ * click plus a form for new rules. A narrower scope wins over a wider one,
  * except that "Never" wins everywhere. The browser enforces these rules; agents cannot change
  * them. Opened from the Agents page with ?agent=, it shows and adds that agent's rules.
  */
@@ -19,7 +19,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import {
-  useConsentAudit,
   useRevokeRule,
   useRules,
   useSaveRule,
@@ -54,7 +53,6 @@ const SCOPE_GROUPS: {
 
 export function Permissions() {
   const rules = useRules()
-  const audit = useConsentAudit(100)
   const revoke = useRevokeRule()
   const save = useSaveRule()
   const [params] = useSearchParams()
@@ -94,29 +92,6 @@ export function Permissions() {
         </section>
       ))}
       <SettingChanges />
-      <section aria-label="Audit" className="mt-8">
-        <h2 className="mb-2 font-semibold">What was asked and decided</h2>
-        <ol className="grid gap-1 text-sm">
-          {(audit.data?.records ?? []).map((record) => (
-            <li
-              key={`${record.atMs}-${record.action}-${record.event}`}
-              className="flex flex-wrap gap-x-2 border-b py-1.5"
-            >
-              <span className="w-20 shrink-0 text-muted-foreground tabular-nums">
-                {ago(record.atMs)}
-              </span>
-              <span className="font-medium">
-                {record.event.replaceAll('_', ' ')}
-              </span>
-              <span className="min-w-0 flex-1">{record.action}</span>
-              <span className="text-muted-foreground">
-                by {record.decidedBy}
-                {record.rule ? ` · ${record.rule}` : ''}
-              </span>
-            </li>
-          ))}
-        </ol>
-      </section>
     </Page>
   )
 }
