@@ -5,6 +5,7 @@ Newest first. Each entry says what and why.
 ## 2026-12-09
 
 - **No paid plans.** Juno turns off BrowserOS's billing (ultrafast licences, trials, checkout) and treats every plan-gated feature as on: ultrafast flows, choosing a browser profile, and anything else the plan withheld. No upgrade prompts anywhere. BrowserOS's hosted services that need their licence and their servers (pursue's decision model, one-click skill drafts) stay off, in line with "local only".
+- **Pursue and one-click skill drafts are removed** (Leon: "Remove the 2 features"). The server never lists, teaches or routes `pursue`, has no decisions-worker address, and answers the draft endpoint with 410; the app has no draft sheet. Make it a skill shows how to have the agent save the task.
 
 ## 2026-12-08
 - **One Inbox, four lanes; one structure for the app** (structure doc approved by Leon). Lanes: Approve (pay, submit, send as you, sign up, more tokens), Do (checks, sign-ins, codes), Answer, Updates (replies, receipts; never on the badge). An email reply is an Update; an agent replying to it is a separate Approve, so a reply can never be mistaken for a payment. The sidebar holds Home, Inbox and Activity, then a Manage group (Agents, Connections, Permissions, Spending, Profile & answers, Accounts); errands such as a job search open from Home, never from the sidebar.

@@ -2866,7 +2866,8 @@ async fn plan_routes_answer_in_the_contract_without_a_billing_gateway() -> anyho
     assert_permissive_cors(&headers);
     let plan: claw_api::models::Plan = serde_json::from_slice(&bytes)?;
     assert!(!plan.available);
-    assert_eq!(plan.status, claw_api::models::PlanStatus::None);
+    // Juno: no gateway means every plan feature on and nothing for sale.
+    assert_eq!(plan.status, claw_api::models::PlanStatus::Active);
 
     for (method, uri, body) in [
         ("GET", "/api/v1/plan/pricing", None),

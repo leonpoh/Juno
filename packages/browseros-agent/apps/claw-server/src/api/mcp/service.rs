@@ -278,7 +278,7 @@ impl ClawMcpService {
     fn declares_output_schema(&self, name: &str) -> bool {
         // pursue stays routed after the plan lapses so a cached caller is handed back to run;
         // that reply is still an instance of the schema the caller was given.
-        name == PURSUE_TOOL_NAME
+        (name == PURSUE_TOOL_NAME && self.pursue_offered())
             || self
                 .get_tool(name)
                 .is_some_and(|tool| tool.output_schema.is_some())
@@ -1531,9 +1531,8 @@ impl ServerHandler for ClawMcpService {
         let is_run_skill = request.name == RUN_SKILL_TOOL_NAME && self.ultrafast();
         // Routed on a desktop server with a worker even when the plan has lapsed, so a cached
         // caller is handed back to run rather than told the tool does not exist.
-        let is_pursue = request.name == PURSUE_TOOL_NAME
-            && !self.mode().is_hosted()
-            && (self.playwright.is_some() || self.state.decisions.url().is_some());
+        // Juno: pursue is removed, so a call to it is an unknown tool.
+        let is_pursue = request.name == PURSUE_TOOL_NAME && self.pursue_offered();
         let is_solve_captcha = request.name == "solve_captcha" && self.state.captcha.is_some();
         let tool_index = self.find_tool_index(&request.name);
         if !playwright_run
@@ -4424,7 +4423,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn pursue_and_its_place_before_run_follow_the_ultrafast_switch() -> anyhow::Result<()> {
+    async fn pursue_is_never_offered() -> anyhow::Result<()> {
         let call = crate::api::mcp::test_support::tool_call("tabs", json!({})).await?;
         let mut state = call.state.clone();
         state.decisions = Arc::new(crate::services::decisions::Decisions::new(Some(
@@ -4449,8 +4448,9 @@ mod tests {
         };
 
         assert_eq!(offered(&service), (false, false, false, false, true));
+        // Juno: pursue is removed, so even ultrafast with a worker never offers it.
         state.ultrafast.set(true);
-        assert_eq!(offered(&service), (true, true, true, true, false));
+        assert_eq!(offered(&service), (false, false, false, false, true));
         state.ultrafast.set(false);
         assert_eq!(offered(&service), (false, false, false, false, true));
 

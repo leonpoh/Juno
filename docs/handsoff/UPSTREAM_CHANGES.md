@@ -56,3 +56,9 @@ New files of our own (`handsoff_*`, `handsoff-*`) don't need listing.
 | 2026-12-09 | `apps/claw-server/src/services/billing/mod.rs` | Without a gateway the plan reads as every feature on (`juno_unlocked`), never for sale | Every plan-gated feature on: ultrafast flows, choosing a browser profile |
 | 2026-12-09 | `apps/claw-server/tests/billing_routes.rs` | The no-gateway test expects the unlocked plan | Same |
 | 2026-12-09 | `apps/claw-app/components/skills/MakeSkillButton.tsx`, `FreeMakeSkillDialog.tsx` and its test | Make it a skill always takes the agent path; the "Get ultrafast" link is gone; cloud-draft tests skipped | No upgrade prompts; no BrowserOS cloud |
+| 2026-12-09 | `apps/claw-server/src/services/decisions.rs`, `tests/decisions.rs` | No worker URLs compiled in (staging, release, override) | Pursue and cloud drafts removed |
+| 2026-12-09 | `apps/claw-server/src/api/mcp/service.rs`, `service/pursue.rs` | `pursue_offered` is always false; a call to `pursue` is an unknown tool | Same |
+| 2026-12-09 | `apps/claw-server/src/services/harness_skills.rs`, `harness_skills/playwright.rs` | The ultrafast agent guide no longer adds the pursue section or description | Same |
+| 2026-12-09 | `apps/claw-server/src/api/http/sessions.rs`, `tests/skills.rs` | POST skill-draft answers 410 `removed` | Same |
+| 2026-12-09 | `apps/claw-server/tests/canonical_routes.rs` | No-gateway plan test expects `active` | Unlocked plan |
+| 2026-12-09 | `apps/claw-app/components/skills/*`, `screens/skill-draft/*` | Draft sheet, hook and confirm dialog deleted; Make it a skill opens the agent dialog or the saved skill | Same |
