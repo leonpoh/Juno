@@ -115,7 +115,7 @@ mock.module('@/components/theme-provider', () => ({
 }))
 
 const CLEANUP_SWITCH = '[aria-label="Tidy up when a task finishes"]'
-const OVERLAY_SWITCH = '[aria-label="Show when neo is working on a page"]'
+const OVERLAY_SWITCH = '[aria-label="Show when an agent is using a page"]'
 
 const { useAgentSettings } = await import('@/modules/api/agent-settings.hooks')
 const { useAuditAgents } = await import('@/modules/api/audit.hooks')

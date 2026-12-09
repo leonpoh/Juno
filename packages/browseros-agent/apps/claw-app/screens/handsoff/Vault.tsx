@@ -184,12 +184,13 @@ export function VaultPage() {
     <Page>
       <PageHeader
         title="Vault"
-        back={{ to: '/', label: 'Home' }}
         lede="Everything your agents may need about you. It fills itself: agents save what they learn as they work, and you can undo anything. Encrypted on this computer."
         actions={
-          <Button onClick={onSave} disabled={!dirty || save.isPending}>
-            {dirty ? 'Save changes' : 'Saved'}
-          </Button>
+          dirty ? (
+            <Button onClick={onSave} disabled={save.isPending}>
+              Save changes
+            </Button>
+          ) : undefined
         }
       />
 

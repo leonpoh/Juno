@@ -24,7 +24,7 @@ export function Audit() {
   return (
     <Page>
       <PageHeader
-        title="History"
+        title="Activity"
         lede="Each task your AI agents did, newest first. Open one to see its steps and why the agent took them."
       />
       {/* Juno: proof of irreversible steps, with Undo, above the task history. Each step with

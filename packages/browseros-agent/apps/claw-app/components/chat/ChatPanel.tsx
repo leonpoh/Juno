@@ -21,6 +21,7 @@ import {
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { MessageResponse } from '@/components/ai-elements/message'
 import { AgentAvatar } from '@/components/juno/JunoParts'
+import { OPEN_CHAT_EVENT } from '@/components/juno/StartComposer'
 import { cn } from '@/lib/utils'
 import { useAllowInbox } from '@/modules/handsoff/handsoff.api'
 import { byLane } from '@/modules/handsoff/handsoff.helpers'
@@ -105,6 +106,13 @@ export function ChatPanel() {
   useEffect(() => {
     localStorage.setItem(OPEN_KEY, String(open))
   }, [open])
+
+  // The start page's composer opens the chat so its steps are in view.
+  useEffect(() => {
+    const show = () => setOpen(true)
+    window.addEventListener(OPEN_CHAT_EVENT, show)
+    return () => window.removeEventListener(OPEN_CHAT_EVENT, show)
+  }, [])
 
   const count = chat.items.length
   const lastText = chat.items[count - 1]?.text

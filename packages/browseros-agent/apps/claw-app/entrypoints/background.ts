@@ -86,6 +86,25 @@ export default defineBackground(() => {
     }
     return roster.paused.has(flat(key))
   }
+  // The newest step of a session, for the bar's "what it is doing now".
+  const latestStep = new Map<string, { at: number; step?: string }>()
+  const currentStep = async (session: string): Promise<string | undefined> => {
+    const cached = latestStep.get(session)
+    if (cached && Date.now() - cached.at < 1500) return cached.step
+    const body = (await (
+      await handsoff(`/steps?limit=1&session=${encodeURIComponent(session)}`)
+    ).json()) as { steps: { step?: string; action: string }[] }
+    const last = body.steps[0]
+    // The agent's own words for the step, else what it did: "Open a page on shop.com".
+    const words = (last?.step || last?.action || '')
+      .replace(/\s*\([a-z_]+\)$/, '')
+      .trim()
+    const step = words
+      ? words.charAt(0).toUpperCase() + words.slice(1)
+      : undefined
+    latestStep.set(session, { at: Date.now(), step })
+    return step
+  }
   const setAgentPaused = async (key: string, action: 'pause' | 'resume') => {
     await handsoff(`/agents/${encodeURIComponent(key)}`, {
       method: 'POST',
@@ -117,6 +136,8 @@ export default defineBackground(() => {
       void (async () => {
         const agent = agentOnTab(await takeover.liveSessions(), tabId)
         if (agent) agent.paused = await agentPaused(agent.key)
+        if (agent?.session && agent.active && !agent.paused)
+          agent.step = await currentStep(agent.session).catch(() => undefined)
         return agent
       })()
         .then((agent) => sendResponse({ agent }))

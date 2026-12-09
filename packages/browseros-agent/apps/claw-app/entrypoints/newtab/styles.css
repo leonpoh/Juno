@@ -789,3 +789,13 @@ body {
   --ledger-ink-2: #c7c6c6;
   --ledger-ink-3: #a3a5a5;
 }
+
+/* Hairlines everywhere: a bare `border` uses the line colour, never black. */
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop {
+    border-color: var(--border);
+  }
+}

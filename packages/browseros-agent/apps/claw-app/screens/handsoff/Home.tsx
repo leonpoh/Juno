@@ -24,6 +24,7 @@ import { Link } from 'react-router'
 import { JunoPageTitle, SectionLabel } from '@/components/juno/JunoParts'
 import { LiveNow } from '@/components/juno/LiveNow'
 import { NeedsYouHero, pendingAsks } from '@/components/juno/NeedsYouHero'
+import { StartComposer } from '@/components/juno/StartComposer'
 import { Page } from '@/components/layout/Page'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -66,7 +67,7 @@ export function Home() {
       )}
       <NeedsYouHero />
       <LiveNow />
-      {mission.isSuccess && running === 0 && needsYou === 0 && <EmptyState />}
+      {running === 0 && needsYou === 0 && <StartComposer />}
       {open.length > 0 && (
         <section aria-label="Errands" className="mt-8 grid gap-3">
           <SectionLabel>Errands</SectionLabel>
@@ -117,19 +118,6 @@ function LooseJobs({ errands }: { errands: ErrandCard[] }) {
       <BriefcaseBusiness className="size-4" /> Job board ({loose.length}{' '}
       {loose.length === 1 ? 'role' : 'roles'})
     </Link>
-  )
-}
-
-function EmptyState() {
-  return (
-    <div className="rounded-[14px] border border-line bg-card p-8 text-center">
-      <p className="font-semibold text-[16px] text-ink">Nothing running</p>
-      <p className="mx-auto mt-1 max-w-[520px] text-[14px] text-ink-3">
-        Tell Claude what to do in the chat, for example "find 10 product roles
-        in Singapore that fit my CV and apply to the best ones". You'll see it
-        work here, live, and it asks you before paying or submitting.
-      </p>
-    </div>
   )
 }
 

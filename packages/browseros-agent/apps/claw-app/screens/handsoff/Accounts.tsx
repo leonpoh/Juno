@@ -63,7 +63,6 @@ export function Accounts() {
     <Page>
       <PageHeader
         title="Accounts"
-        back={{ to: '/', label: 'Home' }}
         lede="Every account an agent made for you, and why. Each one was approved by you first. Passwords stay in your browser's password store."
       />
       {settings && <SignupSettings settings={settings} left={left ?? 0} />}

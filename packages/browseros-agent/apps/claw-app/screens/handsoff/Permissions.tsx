@@ -139,6 +139,12 @@ function SettingChanges() {
   )
 }
 
+/** "Read pages: allowed" reads as "Read pages": the dropdown already says the setting. */
+export function ruleWhat(label: string): string {
+  const at = label.lastIndexOf(': ')
+  return at === -1 ? label : label.slice(0, at)
+}
+
 /** The same rule with another effect, its label's ending to match: "Read pages: allowed". */
 export function withEffect(rule: Rule, effect: Effect): Rule {
   const at = rule.label.lastIndexOf(': ')
@@ -177,7 +183,7 @@ function RuleRow({
           </option>
         ))}
       </select>
-      <span className="min-w-0 flex-1">{rule.label}</span>
+      <span className="min-w-0 flex-1 text-ink">{ruleWhat(rule.label)}</span>
       <span className="text-muted-foreground">{scopeLabel(rule.scope)}</span>
       {rule.expiresMs && (
         <span className="text-muted-foreground text-xs">
@@ -185,16 +191,21 @@ function RuleRow({
         </span>
       )}
       <span className="w-24 text-right text-muted-foreground text-xs">
-        {rule.source === 'person' ? 'set by you' : rule.source}
+        {rule.source === 'person' ? 'set by you' : 'built in'}
       </span>
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        aria-label="Revoke"
-        onClick={onRevoke}
-      >
-        <Trash2 />
-      </Button>
+      {rule.source === 'person' ? (
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label="Remove this rule"
+          title="Remove this rule (goes back to the built-in setting)"
+          onClick={onRevoke}
+        >
+          <Trash2 />
+        </Button>
+      ) : (
+        <span className="size-8" />
+      )}
     </div>
   )
 }

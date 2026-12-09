@@ -19,7 +19,7 @@ import { SettingRow, SettingsSection } from './settings.components'
 
 const SHARE_ID = 'share-usage'
 
-const COLLECTED = ['Which AI agents you connect', 'Which neo screens you open']
+const COLLECTED = ['Which AI agents you connect', 'Which Juno screens you open']
 
 const NEVER_COLLECTED = [
   'The pages you browse',
@@ -76,7 +76,7 @@ export function PrivacySettings() {
           </CollapsibleTrigger>
           <CollapsibleContent contentClassName="flex flex-col gap-3 px-[18px] pb-[18px]">
             <p className="text-[14.5px] text-ink-2">
-              Only anonymous usage, combined with everyone else’s, to make neo
+              Only anonymous usage, combined with everyone else’s, to make Juno
               better.
             </p>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -100,7 +100,7 @@ export function PrivacySettings() {
       <SettingRow
         id={SHARE_ID}
         title="Share anonymous usage"
-        description="Helps us improve neo. We never see the pages you visit, what you ask, or what’s on a page."
+        description="Helps us improve Juno. We never see the pages you visit, what you ask, or what’s on a page."
         control={
           <Switch
             ariaLabel="Share anonymous usage"

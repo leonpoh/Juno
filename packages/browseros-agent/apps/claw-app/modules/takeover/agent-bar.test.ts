@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'bun:test'
 import type { SessionSummary } from '@browseros/claw-api'
-import { agentBarText, agentName, agentOnTab, inkOn } from './agent-bar'
+import {
+  agentBarDetail,
+  agentBarText,
+  agentName,
+  agentOnTab,
+  inkOn,
+} from './agent-bar'
 
 const session = (
   over: Partial<SessionSummary> & { tabs: number[]; state: 'active' | 'idle' },
@@ -39,6 +45,7 @@ describe('agent top bar', () => {
       task: 'Practice shop',
       active: true,
       key: 'claude-code',
+      session: 's',
     })
     const idle = agentOnTab([sessions[0]], 7)
     expect(idle).toEqual({
@@ -46,6 +53,7 @@ describe('agent top bar', () => {
       task: undefined,
       active: false,
       key: 'claude-code',
+      session: 's',
     })
     expect(agentBarText({ agent: 'Claude', active: true, key: 'c' })).toBe(
       'Claude is driving this tab',
@@ -62,5 +70,18 @@ describe('inkOn', () => {
     expect(inkOn('#6B7280')).toBe('#ffffff')
     expect(inkOn('#1b1838')).toBe('#ffffff')
     expect(inkOn('not a colour')).toBe('#ffffff')
+  })
+})
+
+describe('agentBarDetail', () => {
+  const base = { agent: 'Claude', key: 'claude', task: 'Practice shop' }
+  it('shows the current step while working, else the task', () => {
+    expect(
+      agentBarDetail({ ...base, active: true, step: 'Filling in the address' }),
+    ).toBe('· Filling in the address')
+    expect(agentBarDetail({ ...base, active: false, step: 'x' })).toBe(
+      '· Practice shop',
+    )
+    expect(agentBarDetail({ ...base, active: true, paused: true })).toBe('')
   })
 })

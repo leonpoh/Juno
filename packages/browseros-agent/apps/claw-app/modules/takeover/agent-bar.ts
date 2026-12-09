@@ -24,6 +24,10 @@ export interface AgentOnTab {
   paused?: boolean
   /** The agent's own colour, the same as its tab group ("#F26B2A" for Claude). */
   color?: string
+  /** Its session, to look up what it is doing now. */
+  session?: string
+  /** What it is doing now, in plain words ("Filling in the address"). */
+  step?: string
 }
 
 /** What the bar sends the background when a button is pressed. */
@@ -69,6 +73,7 @@ export function agentOnTab(
       active: live.state === 'active',
       key: session.slug || session.label,
       color: session.color,
+      session: session.sessionId,
     }
     if (!found || (here.active && !found.active)) found = here
   }
@@ -131,6 +136,13 @@ export function inkOn(hex: string): string {
     0.0722 * lin(n & 255)
   // White text needs 4.5:1; switch to near-black when white can't reach it.
   return 1.05 / (lum + 0.05) >= 4.5 ? '#ffffff' : '#1a1a1a'
+}
+
+/** After the name: what it is doing now while it works, else the task's name. */
+export function agentBarDetail(agent: AgentOnTab): string {
+  if (agent.paused) return ''
+  if (agent.active && agent.step) return `· ${agent.step}`
+  return agent.task ? `· ${agent.task}` : ''
 }
 
 export function agentBarText(agent: AgentOnTab): string {
@@ -219,7 +231,7 @@ export function createAgentBar(
       if (agent.paused || !agent.active)
         bar.style.setProperty('--ink', '#1a1a1a')
       text.textContent = agentBarText(agent)
-      task.textContent = agent.task && !agent.paused ? `· ${agent.task}` : ''
+      task.textContent = agentBarDetail(agent)
       bar.classList.toggle('idle', !agent.active)
       bar.classList.toggle('paused', !!agent.paused)
       pause.hidden = !!agent.paused

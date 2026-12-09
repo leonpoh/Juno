@@ -97,8 +97,8 @@ function AgentSwitches() {
     return (
       <SettingsSection title="While your AI works">
         <p role="alert" className="px-5 py-4 text-[14.5px] text-ink-2">
-          Couldn’t load these settings. Check that Juno is running, then
-          open this page again.
+          Couldn’t load these settings. Check that Juno is running, then open
+          this page again.
         </p>
       </SettingsSection>
     )
@@ -144,11 +144,11 @@ function AgentSwitches() {
       />
       <SettingRow
         id={WORKING_OVERLAY_ID}
-        title="Show when neo is working on a page"
-        description="The page neo is using lights up and holds your clicks and typing, so you don’t bump into each other. Take over on the page whenever you need it."
+        title="Show when an agent is using a page"
+        description="The page an agent is using lights up and holds your clicks and typing, so you don’t bump into each other. The agent bar at the top of the page lets you pause or take over."
         control={
           <Switch
-            ariaLabel="Show when neo is working on a page"
+            ariaLabel="Show when an agent is using a page"
             ariaDescribedBy={`${WORKING_OVERLAY_ID}-description`}
             checked={settings.data?.workingOverlayEnabled ?? true}
             onCheckedChange={handleWorkingOverlayChange}

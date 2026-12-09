@@ -43,11 +43,11 @@ export function PageHeader({
       ) : null}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-2">
-          <h1 className="font-extrabold text-[26px] text-cyanotype-ink leading-[1.15] tracking-[-0.03em] md:text-[32px]">
+          <h1 className="font-semibold text-[28px] text-ink leading-[1.15] tracking-[-0.02em] md:text-[30px]">
             {title}
           </h1>
           {lede ? (
-            <div className="max-w-[62ch] text-base text-ink-2">{lede}</div>
+            <div className="max-w-[62ch] text-[15px] text-ink-3">{lede}</div>
           ) : null}
         </div>
         {actions ? (
