@@ -41,6 +41,8 @@ sea-orm-migration.workspace = true
 reqwest.workspace = true
 percent-encoding.workspace = true
 regex.workspace = true
+# Juno: encrypts the local profile and answer bank (already in the tree via rustls).
+ring = "0.17"
 rmcp.workspace = true
 rand.workspace = true
 serde.workspace = true

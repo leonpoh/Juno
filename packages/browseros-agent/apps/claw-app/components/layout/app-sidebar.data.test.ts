@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import type { Plan } from '@browseros/claw-api'
 import {
   isNavItemActive,
+  manageNavItems,
   planTagFor,
   primaryNavItems,
   secondaryNavItemsFor,
@@ -9,13 +10,25 @@ import {
 import { pageKeyFor } from './PageTransition'
 
 describe('primaryNavItems', () => {
-  it('lists Skills right after Home', () => {
+  it('keeps the daily destinations to Home, Inbox and Activity', () => {
     expect(primaryNavItems.map((item) => item.name)).toEqual([
       'Home',
-      'Skills',
-      'Connected agents',
-      'History',
+      'Inbox',
+      'Activity',
     ])
+  })
+
+  it('puts configuration under Manage and keeps errands such as jobs out of the sidebar', () => {
+    expect(manageNavItems.map((item) => item.name)).toEqual([
+      'Agents',
+      'Connections',
+      'Permissions',
+      'Spending',
+      'Profile & answers',
+      'Accounts',
+    ])
+    const all = [...primaryNavItems, ...manageNavItems].map((item) => item.to)
+    expect(all).not.toContain('/jobs')
   })
 })
 

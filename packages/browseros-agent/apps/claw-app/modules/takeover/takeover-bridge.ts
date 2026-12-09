@@ -11,6 +11,11 @@
 
 import { SessionStatus, type SessionSummary } from '@browseros/claw-api'
 import { ClawApiClient } from '@browseros/claw-api-client'
+import {
+  isJunoTakeover,
+  junoTakeoverForTab,
+  resolveJunoTakeover,
+} from '@/modules/handsoff/handsoff-takeover'
 import { takeoverForTab } from './live-help'
 import type { TakeoverPollResponse } from './takeover.types'
 
@@ -66,10 +71,17 @@ export function createTakeoverBridge(
   return {
     liveSessions,
     async pollForTab(tabId) {
-      const context = takeoverForTab(await liveSessions(), tabId)
+      // Juno: a pending "Do" item on this tab shows on the same bar.
+      const context =
+        takeoverForTab(await liveSessions(), tabId) ??
+        (await junoTakeoverForTab(options.resolveServerBaseUrl, tabId))
       return context ? { active: true, context } : { active: false }
     },
     async resolve(sessionId, note) {
+      if (isJunoTakeover(sessionId)) {
+        await resolveJunoTakeover(options.resolveServerBaseUrl, sessionId)
+        return
+      }
       await (await client()).resolveHelp({ sessionId, note })
       // Drop the cache so the next poll reflects the resolve and the bar clears.
       cache = null

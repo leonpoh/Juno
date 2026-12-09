@@ -80,6 +80,8 @@ pub struct AppState {
     pub capture: Arc<CaptureHub>,
     pub cockpit: Arc<CockpitQuery>,
     pub help: Arc<crate::services::help::HelpRegistry>,
+    /// Juno's hands-off layer: standing rules, the approval gate's state, the Allow inbox.
+    pub handsoff: Arc<crate::services::handsoff::Handsoff>,
     /// Which tabs show the working overlay, and what the person's take over does.
     pub page_hold: Arc<PageHoldService>,
     pub claude_desktop: Arc<crate::services::claude_desktop::ClaudeDesktop>,
@@ -121,10 +123,9 @@ impl AppState {
     /// The server's state, with the billing gateway this build compiles in.
     pub async fn new(config: Arc<Config>) -> AppResult<Self> {
         let home = resolve_user_home_with(|name| env::var_os(name))?;
-        // A hosted server is infrastructure with no person at it to buy or paste a key.
-        let billing = (!config.mode.is_hosted())
-            .then(|| crate::services::billing::BillingConfig::for_build(config.dev_mode))
-            .flatten();
+        // Juno: no BrowserOS billing gateway and no paid plans. Without a gateway the plan reads
+        // as every feature on (see `Billing::plan`), and nothing is ever offered for sale.
+        let billing = None;
         let mut state = Self::new_with_home_and_billing(config, home, billing).await?;
         if state.billing.is_available()
             && crate::services::plan_offer::sells_behind_flag(state.config.dev_mode)
@@ -312,6 +313,9 @@ impl AppState {
         ));
         let captcha = crate::services::captcha::CaptchaService::from_env(config.mode);
         let help = Arc::new(crate::services::help::HelpRegistry::new(HELP_MAX_WAIT));
+        let handsoff = Arc::new(crate::services::handsoff::Handsoff::open(
+            &config.browserclaw_dir,
+        ));
         // SDK input cannot yield the catalog's overlay shield. A pursue handback must
         // leave the tab ready for the next Playwright run.
         let page_hold = PageHoldService::new(
@@ -342,9 +346,9 @@ impl AppState {
             )
             .await,
         );
-        let decisions = Arc::new(crate::services::decisions::Decisions::for_build(
-            config.mode.is_hosted(),
-        ));
+        // Juno: BrowserOS's hosted decision model (pursue, skill drafts) needs a BrowserOS licence
+        // and sends page data to their servers, so it is off: nothing here talks to it.
+        let decisions = Arc::new(crate::services::decisions::Decisions::new(None));
         Ok(Self {
             config,
             audit_log,
@@ -383,6 +387,7 @@ impl AppState {
             capture,
             cockpit,
             help,
+            handsoff,
             page_hold,
             claude_desktop,
             extension_updates: Arc::default(),
@@ -408,7 +413,12 @@ impl AppState {
     /// same tool-list change that ultrafast sends.
     #[must_use]
     pub fn withheld_features(&self) -> browseros_core::WithheldFeatures {
-        if self.config.mode.is_hosted() || self.ultrafast.is_on() {
+        // Juno: once the person gives an agent or errand its own profile, profile choice is how
+        // that agent stays out of the person's signed-in profile, so it's never withheld then.
+        if self.config.mode.is_hosted()
+            || self.ultrafast.is_on()
+            || self.handsoff.browser_profiles.in_use()
+        {
             browseros_core::WithheldFeatures::none()
         } else {
             browseros_core::WithheldFeatures::none()

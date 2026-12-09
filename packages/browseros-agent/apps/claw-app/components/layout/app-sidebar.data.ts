@@ -6,13 +6,18 @@
 
 import type { Plan } from '@browseros/claw-api'
 import {
-  Bookmark,
+  Bot,
   History,
   House,
+  Inbox,
+  KeyRound,
   type LucideIcon,
   Plug,
   Settings,
+  ShieldCheck,
   Sparkles,
+  UserRound,
+  Wallet,
 } from 'lucide-react'
 import type { AnimatedBadgeStatus } from '@/components/motion/animated-badge'
 import { isCardTrial } from '@/modules/plan/trial.helpers'
@@ -23,12 +28,24 @@ export interface NavItem {
   icon: LucideIcon
 }
 
-/** Daily destinations, in the order people use them. */
+/**
+ * Daily destinations: what is happening (Home), what needs you (Inbox), what happened
+ * (Activity). Errands such as a job search open from Home, not from the sidebar.
+ */
 export const primaryNavItems: NavItem[] = [
   { name: 'Home', to: '/', icon: House },
-  { name: 'Skills', to: '/skills', icon: Bookmark },
-  { name: 'Connected agents', to: '/mcp', icon: Plug },
-  { name: 'History', to: '/audit', icon: History },
+  { name: 'Inbox', to: '/inbox', icon: Inbox },
+  { name: 'Activity', to: '/audit', icon: History },
+]
+
+/** Configuration, grouped under "Manage": who acts, what they reach, what they may do. */
+export const manageNavItems: NavItem[] = [
+  { name: 'Agents', to: '/agents', icon: Bot },
+  { name: 'Connections', to: '/mcp', icon: Plug },
+  { name: 'Permissions', to: '/permissions', icon: ShieldCheck },
+  { name: 'Spending', to: '/spending', icon: Wallet },
+  { name: 'Profile & answers', to: '/profile', icon: UserRound },
+  { name: 'Accounts', to: '/accounts', icon: KeyRound },
 ]
 
 export const secondaryNavItems: NavItem[] = [

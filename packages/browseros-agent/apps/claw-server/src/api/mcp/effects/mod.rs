@@ -1,4 +1,9 @@
 pub mod captcha_status;
+pub mod handsoff_checks;
+pub mod handsoff_codes;
+pub mod handsoff_files;
+pub mod handsoff_proof;
+pub mod handsoff_untrusted;
 pub mod ownership_claims;
 pub mod page_ownership_notice;
 pub mod scope_notice;

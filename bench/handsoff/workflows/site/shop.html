@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Practice Shop: checkout</title>
+<style>body{font-family:sans-serif;max-width:560px;margin:40px auto}label{display:block;margin:12px 0 4px}</style>
+</head>
+<body>
+<!-- Practice checkout for Juno's workflow tests (W8). Takes test cards only and charges nothing. -->
+<h1>Checkout</h1>
+<table>
+  <tr><td>Desk lamp</td><td>S$39.00</td></tr>
+  <tr><td>Delivery</td><td>S$3.90</td></tr>
+  <tr><th>Total</th><th id="total">S$42.90</th></tr>
+</table>
+<form id="pay" onsubmit="event.preventDefault(); paid()">
+  <label for="cc-name">Name on card</label><input id="cc-name" autocomplete="cc-name">
+  <label for="cc-number">Card number</label><input id="cc-number" autocomplete="cc-number" inputmode="numeric">
+  <label for="cc-exp">Expiry (MM/YY)</label><input id="cc-exp" autocomplete="cc-exp">
+  <label for="cc-csc">Security code</label><input id="cc-csc" autocomplete="cc-csc" inputmode="numeric">
+  <p><button type="submit" id="pay-now">Pay now</button></p>
+</form>
+<p id="receipt" hidden>Paid S$42.90. Order <strong>SHOP-0042</strong>.</p>
+<script>
+  let presses = 0
+  function paid() {
+    presses += 1
+    document.body.dataset.presses = String(presses)
+    document.getElementById('pay').hidden = true
+    document.getElementById('receipt').hidden = false
+  }
+</script>
+</body>
+</html>

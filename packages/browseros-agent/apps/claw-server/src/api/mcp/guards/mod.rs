@@ -6,5 +6,7 @@
 
 pub mod browser_connected;
 pub mod captcha_busy;
+#[allow(clippy::too_many_arguments)]
+pub mod handsoff_gate;
 pub mod navigate_scheme;
 pub mod person_control;

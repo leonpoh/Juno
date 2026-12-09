@@ -269,6 +269,8 @@ const GUARDS: &[ToolGuard] = &[
     guards::person_control::guard,
     guards::navigate_scheme::guard,
     guards::browser_connected::guard,
+    // Juno: last, so a call another guard refuses never opens an approval request.
+    super::guards::handsoff_gate::guard,
 ];
 
 const EFFECTS: &[NamedToolEffect] = &[
@@ -306,6 +308,34 @@ const EFFECTS: &[NamedToolEffect] = &[
         // Also an appended label: a saved profile target the native could not apply.
         name: "scope-notice",
         run: effects::scope_notice::apply,
+    },
+    NamedToolEffect {
+        // Juno: one-time codes are cut out of results before the agent or the journal sees
+        // them, and kept for juno_code. Runs before the other Juno effects so they never
+        // quote a code.
+        name: "handsoff-codes",
+        run: effects::handsoff_codes::apply,
+    },
+    NamedToolEffect {
+        // Juno: a landed check page or refusal becomes an Allow item, never a dead end.
+        name: "handsoff-checks",
+        run: effects::handsoff_checks::apply,
+    },
+    NamedToolEffect {
+        // Juno: instruction-like page text is flagged to the agent and the person, and holds
+        // off-errand steps (never rewrites what the page said).
+        name: "handsoff-untrusted",
+        run: effects::handsoff_untrusted::apply,
+    },
+    NamedToolEffect {
+        // Juno: downloads go on the person's file shelf, with an Update.
+        name: "handsoff-files",
+        run: effects::handsoff_files::apply,
+    },
+    NamedToolEffect {
+        // Juno: after an irreversible step the gate let through, the page is kept as proof.
+        name: "handsoff-proof",
+        run: effects::handsoff_proof::apply,
     },
     NamedToolEffect {
         name: "helper-discovery",
@@ -2498,6 +2528,11 @@ mod tests {
                 "page-ownership-notice",
                 "captcha-status",
                 "scope-notice",
+                "handsoff-codes",
+                "handsoff-checks",
+                "handsoff-untrusted",
+                "handsoff-files",
+                "handsoff-proof",
                 "helper-discovery",
             ]
         );
@@ -2506,10 +2541,11 @@ mod tests {
         // agents' tabs. This assertion exists so the guard that used to refuse them
         // cannot be reintroduced without someone deleting this line on purpose. The
         // fourth guard, person_control, refuses only a page the person took over
-        // from the working overlay, whoever owns it.
+        // from the working overlay, whoever owns it. The fifth is Juno's consent gate, which
+        // decides on what an action does (pay, submit, delete), never on whose tab it is.
         assert_eq!(
             GUARDS.len(),
-            4,
+            5,
             "a guard was added. Ownership must not be one of them: it informs, it never blocks"
         );
         assert_eq!(
