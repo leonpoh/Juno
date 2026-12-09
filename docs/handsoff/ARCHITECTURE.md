@@ -55,6 +55,24 @@ BrowserOS's comment in `effects/page_ownership_notice.rs` says restrictions belo
 
 - At errand end, build a summary: what was done, approvals given, confirmations (emails, confirmation numbers), links to replay. Shown in the cockpit; returned to the agent in short form.
 
+## How Juno starts (`crates/handsoff_launcher`)
+
+The person opens `juno.exe`, not neo. The launcher:
+
+1. Holds `%LOCALAPPDATA%\Juno\juno.lock`; a second launch only opens a window.
+2. Verifies `server/browseros-claw-server-rs.exe` against its `.sig` with Juno's Ed25519
+   release key (compiled in by `bun run package:juno`); refuses to start otherwise.
+3. Starts neo's `chrome.exe` with `--disable-browseros-server --disable-browseros-extensions
+   --load-extension=<install>/ui`, a free CDP port, `--browseros-server-port=9230`, and
+   Juno's own profile (`%LOCALAPPDATA%\Juno\Profile`).
+4. When CDP answers, writes `server.json` (the sidecar, `devMode: false`) and starts Juno's
+   server with hosted switches stripped from its environment and
+   `BROWSERCLAW_DIR=%LOCALAPPDATA%\Juno\State`; re-verifies and restarts it if it stops.
+5. Stops the server when the browser closes.
+
+Neo's bundled server, and any over-the-air replacement BrowserOS ships for it, never runs
+under Juno. Logs: `%LOCALAPPDATA%\Juno\logs`.
+
 ## Local-only build settings
 
 - Hosted decision model (`services/decisions.rs`, `pursue`, ultrafast) disabled.

@@ -62,3 +62,5 @@ New files of our own (`handsoff_*`, `handsoff-*`) don't need listing.
 | 2026-12-09 | `apps/claw-server/src/api/http/sessions.rs`, `tests/skills.rs` | POST skill-draft answers 410 `removed` | Same |
 | 2026-12-09 | `apps/claw-server/tests/canonical_routes.rs` | No-gateway plan test expects `active` | Unlocked plan |
 | 2026-12-09 | `apps/claw-app/components/skills/*`, `screens/skill-draft/*` | Draft sheet, hook and confirm dialog deleted; Make it a skill opens the agent dialog or the saved skill | Same |
+| 2026-12-09 | `package.json` | `package:juno` script runs `scripts/build/handsoff-package.ts` | Juno launcher and signed server package |
+| 2026-12-09 | `Cargo.lock` | Entry for the new `handsoff_launcher` crate (no new downloads) | Same |
